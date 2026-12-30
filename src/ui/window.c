@@ -5,6 +5,7 @@
 #include "access/store.h"
 #include "access/watch.h"
 #include "preview/preview.h"
+#include "session/agy.h"
 #include "session/conversation.h"
 #include "session/events.h"
 #include "session/library.h"
@@ -16,6 +17,7 @@
 #include "ui/style.h"
 #include "ui/terminal.h"
 
+#include <glib/gstdio.h>
 #include <math.h>
 #include <string.h>
 
@@ -34,9 +36,11 @@
 
 typedef struct {
   App app;
+  Agent agent;
   char *folder;
   char **args;
   Events *events;
+  Agy *agy; /* agy's events: it has no hooks for one session */
   Terminal *terminal;
   Preview *preview;
   Conversation *conversation;
@@ -69,12 +73,12 @@ static char *find_hook(void)
   return found ? found : g_find_program_in_path(HOOK_NAME);
 }
 
-static char *find_claude(void)
+static char *find_program(Agent agent)
 {
 #ifdef G_OS_WIN32
-  return win32_find_program("claude");
+  return win32_find_program(agent_program(agent));
 #else
-  return g_find_program_in_path("claude");
+  return g_find_program_in_path(agent_program(agent));
 #endif
 }
 
@@ -84,22 +88,67 @@ static void show_bar(Window *w, const char *text)
   gtk_widget_set_visible(w->bar, text != NULL);
 }
 
-/* claude with the user's arguments and the hooks' settings (theirs merged in). */
-static void run_claude(Window *w)
+static void on_event(const char *name, JsonObject *event, gpointer data);
+
+static gboolean has_argument(char **args, const char *name)
+{
+  for (; *args; args++)
+    if (g_str_has_prefix(*args, name) && strchr("=", (*args)[strlen(name)]))
+      return TRUE;
+  return FALSE;
+}
+
+/* agy with the user's arguments, a log that names its conversation, and no server shared with other windows: what it
+ * runs is then under this one. */
+static void run_agy(Window *w, char *program)
 {
   GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
-  char *claude = find_claude(), *hook = find_hook();
+  const char *log = events_log_path(w->events);
+  char *data_dir = agy_data_dir();
+
+  g_ptr_array_add(argv, program);
+  if (has_argument(w->args, "--log-file")) {
+    show_bar(w, "The answers and the access list stay empty: they need agy's --log-file for themselves.");
+  } else {
+    g_ptr_array_add(argv, g_strdup("--log-file"));
+    g_ptr_array_add(argv, g_strdup(log));
+  }
+  if (!has_argument(w->args, "--server") && !has_argument(w->args, "--no-server"))
+    g_ptr_array_add(argv, g_strdup("--no-server"));
+  for (int i = 0; w->args[i]; i++)
+    g_ptr_array_add(argv, g_strdup(w->args[i]));
+  g_ptr_array_add(argv, NULL);
+  agy_free(w->agy);
+  g_unlink(log); /* started again: not what the last run wrote */
+  w->agy = agy_new(data_dir, log, w->folder, on_event, w);
+  terminal_run(w->terminal, w->folder, (char **)argv->pdata, events_path(w->events));
+  g_ptr_array_unref(argv);
+  g_free(data_dir);
+}
+
+/* The window's program: claude with the user's arguments and the hooks' settings (theirs merged in), or agy. */
+static void run_program(Window *w)
+{
+  GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
+  char *program = find_program(w->agent), *hook = find_hook();
   const char *own = NULL;
   gboolean ask_math = w->app.settings.ask_math;
 
   show_bar(w, NULL);
-  if (!claude) {
-    show_bar(w, "Claude Code is not installed: the program “claude” is not in PATH.");
+  if (!program || w->agent == AGENT_AGY) {
+    if (program) {
+      run_agy(w, program);
+    } else {
+      char *text = g_strdup_printf("%s is not installed: the program “%s” is not in PATH.", agent_title(w->agent),
+                                   agent_program(w->agent));
+      show_bar(w, text);
+      g_free(text);
+    }
     g_ptr_array_unref(argv);
     g_free(hook);
     return;
   }
-  g_ptr_array_add(argv, claude);
+  g_ptr_array_add(argv, program);
   for (int i = 0; w->args[i]; i++) {
     ask_math &= !g_str_has_prefix(w->args[i], "--append-system-prompt"); /* it takes one: the user's */
     if (strcmp(w->args[i], "--settings") == 0 && w->args[i + 1])
@@ -143,14 +192,24 @@ static gboolean no_events(gpointer data)
   return G_SOURCE_REMOVE;
 }
 
+/* Ahead of each look at the processes: a program whose call is in the transcript already was reported. */
+static void read_agy(gpointer data)
+{
+  Window *w = data;
+
+  if (w->agy)
+    agy_read(w->agy);
+}
+
 static void on_started(int pid, gpointer data)
 {
   Window *w = data;
 
   g_clear_pointer(&w->watch, watch_free);
-  w->watch = watch_new(w->log, pid);
+  w->watch = watch_new(w->log, pid, agent_title(w->agent), read_agy, w);
   g_clear_handle_id(&w->hint_id, g_source_remove);
-  w->hint_id = g_timeout_add_seconds(20, no_events, w);
+  if (w->agent == AGENT_CLAUDE)
+    w->hint_id = g_timeout_add_seconds(20, no_events, w);
   gtk_widget_grab_focus(w->terminal_widget);
 }
 
@@ -163,16 +222,17 @@ static void on_ended(int status, const char *error, gpointer data)
     gtk_window_close(w->app.window);
     return;
   }
-  char *text = error    ? g_strdup_printf("Claude Code did not start: %s", error)
-               : status ? g_strdup_printf("Claude Code ended (status %d).", status > 255 ? status >> 8 : status)
-                        : g_strdup("Claude Code ended.");
+  char *text =
+      error    ? g_strdup_printf("%s did not start: %s", agent_title(w->agent), error)
+      : status ? g_strdup_printf("%s ended (status %d).", agent_title(w->agent), status > 255 ? status >> 8 : status)
+               : g_strdup_printf("%s ended.", agent_title(w->agent));
   show_bar(w, text);
   g_free(text);
 }
 
 static void on_again(GtkButton *button G_GNUC_UNUSED, Window *w)
 {
-  run_claude(w);
+  run_program(w);
 }
 
 static void on_event(const char *name, JsonObject *event, gpointer data)
@@ -187,7 +247,8 @@ static void on_event(const char *name, JsonObject *event, gpointer data)
       gtk_widget_set_visible(w->mark, FALSE);
     }
   }
-  access_log_event(w->log, name, event);
+  if (!json_object_has_member(event, "replayed")) /* done before this window */
+    access_log_event(w->log, name, event);
   conversation_event(w->conversation, name, event);
   gtk_widget_set_visible(w->hint, preview_count(w->preview) == 0);
 }
@@ -274,10 +335,10 @@ static gboolean on_close(GtkWindow *window, Window *w)
 }
 
 /* This program again, in a process of its own. */
-static gboolean run_self(Window *w, const char *first, const char *second, const char *third)
+static gboolean run_self(Window *w, const char *first, const char *second, const char *third, const char *fourth)
 {
   char *self = g_file_read_link("/proc/self/exe", NULL);
-  char *argv[] = { self, (char *)first, (char *)second, (char *)third, NULL };
+  char *argv[] = { self, (char *)first, (char *)second, (char *)third, (char *)fourth, NULL };
   GError *error = NULL;
   gboolean ok = self && g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, &error);
 
@@ -297,12 +358,13 @@ static void on_history(GtkMenuButton *button, gpointer data)
 }
 
 /* A past conversation goes on in a window of its own; one where nothing was said yet makes room for it. */
-static void on_past(const char *folder, const char *id, gpointer data)
+static void on_past(const PastConversation *c, gpointer data)
 {
   Window *w = data;
 
   gtk_menu_button_popdown(GTK_MENU_BUTTON(w->history));
-  if (run_self(w, folder, "--resume", id) && preview_count(w->preview) == 0)
+  if (run_self(w, c->agent == AGENT_AGY ? "--agy" : "--claude", c->folder, "--resume", c->id) &&
+      preview_count(w->preview) == 0)
     gtk_window_close(w->app.window);
 }
 
@@ -348,7 +410,7 @@ static gboolean on_key(GtkEventControllerKey *keys G_GNUC_UNUSED, guint key, gui
     case GDK_KEY_H:
     case GDK_KEY_h: gtk_menu_button_popup(GTK_MENU_BUTTON(w->history)); return TRUE;
     case GDK_KEY_O:
-    case GDK_KEY_o: run_self(w, START_ARGUMENT, NULL, NULL); return TRUE;
+    case GDK_KEY_o: run_self(w, START_ARGUMENT, NULL, NULL, NULL); return TRUE;
     case GDK_KEY_S:
     case GDK_KEY_s: on_settings(NULL, w); return TRUE;
     case GDK_KEY_B:
@@ -401,12 +463,17 @@ static GtkWidget *make_header(Window *w)
   char *name = g_path_get_basename(w->folder), *parent = g_path_get_dirname(w->folder);
   char *where = settings_short_path(parent);
   GtkWidget *project = gtk_label_new(name), *place = gtk_label_new(where);
+  GtkWidget *agent = gtk_label_new(agent_name(w->agent));
+
+  gtk_widget_add_css_class(agent, "where");
+  gtk_widget_set_visible(agent, w->agent != AGENT_CLAUDE);
 
   gtk_widget_add_css_class(project, "project");
   gtk_widget_add_css_class(place, "where");
   gtk_label_set_ellipsize(GTK_LABEL(place), PANGO_ELLIPSIZE_MIDDLE);
   gtk_box_append(GTK_BOX(title), project);
   gtk_box_append(GTK_BOX(title), place);
+  gtk_box_append(GTK_BOX(title), agent);
   gtk_header_bar_pack_start(GTK_HEADER_BAR(header), title);
   gtk_header_bar_set_title_widget(GTK_HEADER_BAR(header), gtk_label_new(NULL));
   g_free(where);
@@ -423,7 +490,7 @@ static GtkWidget *make_header(Window *w)
   g_signal_connect(settings, "clicked", G_CALLBACK(on_settings), w);
 
   GtkWidget *access =
-      icon_button(gtk_button_new(), "u-lectern-access-symbolic", "Access: what Claude did (Ctrl+Shift+A)");
+      icon_button(gtk_button_new(), "u-lectern-access-symbolic", "Access: what was done (Ctrl+Shift+A)");
   GtkWidget *over = gtk_overlay_new();
   w->mark = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_add_css_class(w->mark, "new-mark");
@@ -457,6 +524,7 @@ static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, Window *w)
 {
   g_clear_handle_id(&w->hint_id, g_source_remove);
   g_clear_pointer(&w->watch, watch_free);
+  g_clear_pointer(&w->agy, agy_free);
   g_clear_pointer(&w->events, events_free);
   conversation_free(w->conversation);
   g_clear_pointer(&w->access, access_window_free);
@@ -488,19 +556,19 @@ static GtkWidget *make_bar(Window *w)
 }
 
 /* The settings' arguments, then the user's; none of those: the folder's last conversation, when it is to go on. */
-static char **all_arguments(App *app, const char *folder, char **args)
+static char **all_arguments(App *app, Agent agent, const char *folder, char **args)
 {
   GStrvBuilder *all = g_strv_builder_new();
   char **more = NULL;
 
-  if (app->settings.claude_args && g_shell_parse_argv(app->settings.claude_args, NULL, &more, NULL))
+  if (app->settings.args[agent] && g_shell_parse_argv(app->settings.args[agent], NULL, &more, NULL))
     g_strv_builder_addv(all, (const char **)more);
   g_strv_builder_addv(all, (const char **)args);
   if (app->settings.resume && !args[0]) {
     GPtrArray *past = library_read();
     for (guint i = 0; i < past->len; i++) { /* newest first */
       const PastConversation *c = past->pdata[i];
-      if (strcmp(c->folder, folder) == 0) {
+      if (c->agent == agent && strcmp(c->folder, folder) == 0) {
         g_strv_builder_add_many(all, "--resume", c->id, NULL);
         break;
       }
@@ -513,7 +581,7 @@ static char **all_arguments(App *app, const char *folder, char **args)
   return result;
 }
 
-void window_new(GtkApplication *application, const char *folder, char **args)
+void window_new(GtkApplication *application, Agent agent, const char *folder, char **args)
 {
   static const TerminalFuncs funcs = { on_started, on_ended };
   Window *w = g_new0(Window, 1);
@@ -522,12 +590,13 @@ void window_new(GtkApplication *application, const char *folder, char **args)
   GtkEventController *keys = gtk_event_controller_key_new();
   GError *error = NULL;
 
+  w->agent = agent;
   w->folder = g_strdup(folder);
   w->left = g_object_ref_sink(left);
   w->right = g_object_ref_sink(right);
   settings_add_recent(folder);
   settings_load(&w->app);
-  w->args = all_arguments(&w->app, folder, args);
+  w->args = all_arguments(&w->app, agent, folder, args);
   style_init(&w->app);
   w->app.window = GTK_WINDOW(gtk_application_window_new(application));
   char *name = g_path_get_basename(folder), *title = g_strdup_printf("%s – U-Lectern", name);
@@ -566,7 +635,7 @@ void window_new(GtkApplication *application, const char *folder, char **args)
 
   w->log = access_log_new(folder, on_access, w);
   w->store = store_new();
-  w->access = access_window_new(&w->app, w->log, w->store);
+  w->access = access_window_new(&w->app, w->log, w->store, agent);
   gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
   g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), w);
   gtk_widget_add_controller(GTK_WIDGET(w->app.window), keys);
@@ -580,7 +649,7 @@ void window_new(GtkApplication *application, const char *folder, char **args)
     g_error_free(error);
     return;
   }
-  run_claude(w);
+  run_program(w);
 }
 
 static void on_viewer_destroy(GtkWidget *widget G_GNUC_UNUSED, App *app)

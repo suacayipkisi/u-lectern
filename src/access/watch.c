@@ -23,10 +23,13 @@ struct Watch {
   GHashTable *processes; /* pid -> Process: also those whose parent ended, which left the tree */
   GHashTable *told;      /* what was entered already, so each shows once */
   char *session;
+  const char *title;
+  void (*before)(gpointer data);
+  gpointer data;
 };
 
-/* What Claude Code runs all the time for itself. */
-static const char *const own_helpers[] = { "u-lectern-hook", "claude", "rg", "git", "ps", "which", "uname" };
+/* What Claude Code and agy run all the time for itself. */
+static const char *const own_helpers[] = { "u-lectern-hook", "claude", "agy", "rg", "git", "ps", "which", "uname" };
 
 static void process_free(gpointer data)
 {
@@ -103,8 +106,7 @@ static void on_connection(int pid, const char *address, gpointer data)
   const Process *process = g_hash_table_lookup(w->processes, GINT_TO_POINTER(pid));
 
   if (process)
-    tell(w, ACCESS_CONNECTION, pid == w->root ? "Claude Code" : process->name, address,
-         pid == w->root ? 0 : FLAG_NETWORK);
+    tell(w, ACCESS_CONNECTION, pid == w->root ? w->title : process->name, address, pid == w->root ? 0 : FLAG_NETWORK);
 }
 
 static gboolean is_gone(gpointer key G_GNUC_UNUSED, gpointer value, gpointer data G_GNUC_UNUSED)
@@ -119,6 +121,8 @@ static gboolean look(gpointer data)
   GHashTableIter iter;
   gpointer value;
 
+  if (w->before)
+    w->before(w->data);
   if (g_strcmp0(w->session, access_log_session(w->log)) != 0) { /* another session: its own list */
     g_set_str(&w->session, access_log_session(w->log));
     g_hash_table_remove_all(w->told);
@@ -144,12 +148,15 @@ static gboolean look(gpointer data)
   return G_SOURCE_CONTINUE;
 }
 
-Watch *watch_new(AccessLog *log, int pid)
+Watch *watch_new(AccessLog *log, int pid, const char *title, void (*before)(gpointer data), gpointer data)
 {
   Watch *w = g_new0(Watch, 1);
 
   w->log = log;
   w->root = pid;
+  w->title = g_intern_string(title);
+  w->before = before;
+  w->data = data;
   w->processes = g_hash_table_new_full(NULL, NULL, NULL, process_free);
   w->told = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
   w->timer = g_timeout_add(LOOK_MS, look, w);

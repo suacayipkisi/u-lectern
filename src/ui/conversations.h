@@ -1,9 +1,11 @@
 /* The list of past conversations: of one folder or all, with a search. Used by the title bar and the start window. */
 #pragma once
 
+#include "session/library.h"
+
 #include <gtk/gtk.h>
 
-typedef void (*ConversationFunc)(const char *folder, const char *id, gpointer data);
+typedef void (*ConversationFunc)(const PastConversation *conversation, gpointer data);
 
 /* folder: whose are shown first; NULL: only all of them. func: one was picked. */
 GtkWidget *conversations_new(const char *folder, ConversationFunc func, gpointer data);

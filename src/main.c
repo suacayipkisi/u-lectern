@@ -1,5 +1,5 @@
 /*
- * u-lectern [folder] [claude's arguments]: Claude Code in a terminal of its own beside its answers, their formulas
+ * u-lectern [--agy] [folder] [arguments]: Claude Code (or agy) in a terminal of its own beside its answers, their formulas
  * set, and a list of what it did. The first argument that is a folder is where it runs; the rest is claude's.
  */
 #include "access/export.h"
@@ -26,6 +26,7 @@
 typedef struct {
   char *folder, *view;
   char **args;
+  int agent;    /* Agent, or -1: the settings' */
   gboolean ask; /* the start window, whatever the settings say */
 } Options;
 
@@ -46,8 +47,9 @@ static gboolean on_quit_signal(gpointer application)
 }
 #endif
 
-/* The project opened last, when the settings want it back (g_free), or NULL. */
-static char *last_project(void)
+/* The project opened last, when the settings want it back (g_free), or NULL; the settings' program in *agent when it is
+ * not given. */
+static char *last_project(int *agent)
 {
   App app = { 0 };
   char **recent = settings_recent(), *folder = NULL;
@@ -55,6 +57,8 @@ static char *last_project(void)
   settings_load(&app);
   if (app.settings.reopen && recent[0] && g_file_test(recent[0], G_FILE_TEST_IS_DIR))
     folder = g_strdup(recent[0]);
+  if (*agent < 0)
+    *agent = app.settings.agent;
   settings_free(&app);
   g_strfreev(recent);
   return folder;
@@ -62,7 +66,7 @@ static char *last_project(void)
 
 static void on_activate(GtkApplication *application, Options *options)
 {
-  char *last = NULL;
+  char *last = last_project(&options->agent);
 
   /* GTK has read them: not for what runs in the terminal */
 #ifdef __linux__
@@ -74,17 +78,18 @@ static void on_activate(GtkApplication *application, Options *options)
 #endif
   if (options->view)
     window_new_viewer(application, options->view);
-  else if (!options->folder && !(last = options->ask ? NULL : last_project()))
+  else if (!options->folder && (options->ask || !last))
     start_window_new(application);
   else
-    window_new(application, options->folder ? options->folder : last, options->args);
+    window_new(application, (Agent)options->agent, options->folder ? options->folder : last, options->args);
   g_free(last);
 }
 
 int main(int argc, char **argv)
 {
-  Options options = { 0 };
+  Options options = { .agent = -1 };
   int first = 1;
+  char *program = argv[0];
   static char *const none[] = { NULL };
 
 #ifdef __linux__
@@ -107,15 +112,23 @@ int main(int argc, char **argv)
   }
   if (argc == 2 && strcmp(argv[1], "--help") == 0) {
     g_print(
-        "Usage: u-lectern [folder] [claude's arguments]\n       u-lectern --view file.md\n       u-lectern --access-export file.ulog\n\n"
-        "Runs Claude Code in folder (the current one) and shows its answers beside it.\n"
-        "Everything after the folder goes to claude: u-lectern ~/project --resume\n");
+        "Usage: u-lectern [--agy | --claude] [folder] [arguments]\n       u-lectern --view file.md\n       u-lectern --access-export file.ulog\n\n"
+        "Runs Claude Code, or Antigravity's agy, in folder (the current one) and shows its answers beside it.\n"
+        "Everything after the folder goes to it: u-lectern ~/project --resume\n");
     return 0;
   }
   if (argc == 3 && strcmp(argv[1], "--access-export") == 0)
     return access_export(argv[2]);
   if (argc == 3 && strcmp(argv[1], "--view") == 0)
     options.view = g_canonicalize_filename(argv[2], NULL);
+  for (int i = 0; i < AGENT_COUNT && argc > 1; i++) {
+    if (strcmp(argv[1], i == AGENT_AGY ? "--agy" : "--claude") != 0)
+      continue;
+    options.agent = i;
+    argv++;
+    argc--;
+    break;
+  }
   if (argc > 1 && g_file_test(argv[1], G_FILE_TEST_IS_DIR)) {
     options.folder = g_canonicalize_filename(argv[1], NULL);
     first = 2;
@@ -132,7 +145,7 @@ int main(int argc, char **argv)
   g_unix_signal_add(SIGTERM, on_quit_signal, application);
   g_unix_signal_add(SIGHUP, on_quit_signal, application);
 #endif
-  int status = g_application_run(G_APPLICATION(application), 1, argv);
+  int status = g_application_run(G_APPLICATION(application), 1, &program);
   g_object_unref(application);
   g_free(options.folder);
   g_free(options.view);

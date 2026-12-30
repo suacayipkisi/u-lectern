@@ -91,7 +91,8 @@ if(BUILD_TESTING)
   test(mathspans preview/mathspans.c)
   test(rules access/rules.c)
   test(vault access/vault.c)
-  test(session session/history.c session/events.c session/library.c)
+  test(session session/history.c session/events.c session/library.c session/agy.c
+       access/access.c access/rules.c)
   add_dependencies(test-session u-lectern-hook)
   if(NOT WIN32)
     test(access access/access.c access/rules.c access/store.c access/vault.c access/watch.c access/procs.c
@@ -129,7 +130,7 @@ set(CPACK_PACKAGE_VENDOR U-Lectern)
 set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
 set(CPACK_STRIP_FILES ON)
 set(CPACK_RPM_PACKAGE_LICENSE "MIT AND OFL-1.1 AND BSD-3-Clause")
-set(CPACK_RPM_PACKAGE_RELEASE 1)
+set(CPACK_RPM_PACKAGE_RELEASE 2)
 set(CPACK_RPM_PACKAGE_OBSOLETES "ulaude < 0.2") # its name before
 set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)

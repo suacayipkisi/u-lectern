@@ -30,6 +30,8 @@ static const char *const secret_home[] = {
   ".config/u-lectern",
   ".local/share/u-lectern",
   ".claude/.credentials.json",
+  ".gemini/oauth_creds.json",
+  ".config/antigravity",
   ".codex/auth.json",
   ".npmrc",
   ".pypirc",
@@ -82,6 +84,10 @@ static const char *const persistent_home[] = {
   ".claude/hooks",
   ".claude/CLAUDE.md",
   ".claude.json",
+  ".gemini/settings.json",
+  ".gemini/GEMINI.md",
+  ".gemini/config",
+  ".gemini/antigravity-cli/settings.json",
   ".gitconfig",
   ".config/git",
   ".ssh/authorized_keys",
@@ -173,8 +179,9 @@ AccessFlags rules_path(const RulesContext *context, const char *path, gboolean w
       flags |= FLAG_PERSISTENT;
   if (write && (strstr(full, "/.git/hooks/") || strstr(full, "/.claude/settings")))
     flags |= FLAG_PERSISTENT;
-  /* Claude Code's own folder and the caches are its everyday work, not the user's files */
-  if (in_home && !within(full, context->project) && !within(in_home, ".claude") && !within(in_home, ".cache"))
+  /* Claude Code's and agy's own folders and the caches are their everyday work, not the user's files */
+  if (in_home && !within(full, context->project) && !within(in_home, ".claude") && !within(in_home, ".gemini") &&
+      !within(in_home, ".cache"))
     flags |= FLAG_OUTSIDE;
   g_free(name);
   g_free(full);

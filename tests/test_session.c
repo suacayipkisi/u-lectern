@@ -1,3 +1,5 @@
+#include "access/access.h"
+#include "session/agy.h"
 #include "session/events.h"
 #include "session/history.h"
 #include "session/library.h"
@@ -203,17 +205,150 @@ static void test_library(void)
   g_free(filler);
 }
 
+/* agy ------------------------------------------------------------------------------------------ */
+
+#define AGY_ID "00000000-0000-4000-8000-00000000000a"
+#define STEP(n, source, type, time, rest)                                                                              \
+  "{\"step_index\":" #n ",\"source\":\"" source "\",\"type\":\"" type "\",\"status\":\"DONE\",\"created_at\":\"" time  \
+  "\"," rest "}\n"
+#define OLD "2020-01-01T10:00:00Z"
+#define NEW "2999-01-01T10:00:00Z"
+
+static void append(const char *path, const char *text)
+{
+  FILE *file = g_fopen(path, "ab");
+
+  g_assert_nonnull(file);
+  fputs(text, file);
+  fclose(file);
+}
+
+typedef struct {
+  GString *got;
+  AccessLog *log;
+} AgyTest;
+
+static void on_agy(const char *name, JsonObject *event, gpointer data)
+{
+  AgyTest *test = data;
+  gboolean replayed = json_object_has_member(event, "replayed");
+
+  g_string_append_printf(test->got, "%s%s(%s%s%s) ", replayed ? "old " : "", name, event_string(event, "prompt"),
+                         event_string(event, "delta"), event_string(event, "tool_name"));
+  if (!replayed)
+    access_log_event(test->log, name, event);
+}
+
+static void test_agy(void)
+{
+  char *logs = g_build_filename(dir, "brain", AGY_ID, ".system_generated", "logs", NULL);
+  char *transcript = g_build_filename(logs, "transcript_full.jsonl", NULL), *log = g_build_filename(dir, "log", NULL);
+  AgyTest test = { g_string_new(NULL), access_log_new("/p", NULL, NULL) };
+
+  g_mkdir_with_parents(logs, 0700);
+  append(transcript, STEP(0, "USER_EXPLICIT", "USER_INPUT", OLD, "\"content\":\"Before\""));
+  Agy *agy = agy_new(dir, log, "/p", on_agy, &test);
+  agy_read(agy); /* no log yet */
+  append(log, "I1 1 server.go:1] Created conversation " AGY_ID " (x)\nI1 1 a.go:1] Streaming conversation --help-me\n");
+  agy_read(agy);
+  g_assert_cmpstr(test.got->str, ==, "");
+  append(log, "I1 1 a.go:1] Streaming conversation " AGY_ID "\n");
+  agy_read(agy);
+  g_assert_cmpstr(test.got->str, ==, "SessionStart() old UserPromptSubmit(Before) ");
+  g_string_truncate(test.got, 0);
+
+  append(transcript, STEP(1, "USER_EXPLICIT", "USER_INPUT", NEW,
+                          "\"content\":\"<USER_REQUEST>\\nHi $x$\\n</USER_REQUEST>\\n<ADDITIONAL_METADATA>\\nt\""));
+  append(transcript,
+         STEP(2, "MODEL", "PLANNER_RESPONSE", NEW,
+              "\"content\":\"Look\",\"tool_calls\":[{\"name\":\"run_command\",\"args\":{\"CommandLine\":\"sudo ls\"}},"
+              "{\"name\":\"read_file\",\"args\":{\"Path\":\"/etc/shadow\"}},{\"name\":\"new_tool\",\"args\":{}}]"));
+  append(transcript, "{\"step_index\":3,\"source\":\"MODEL\",\"type\":\"GENERIC\",\"status\":\"DO"); /* half a line */
+  agy_read(agy);
+  g_assert_cmpstr(
+      test.got->str, ==,
+      "UserPromptSubmit(Hi $x$) MessageDisplay(Look) PreToolUse(Bash) PreToolUse(Read) PreToolUse(new_tool) ");
+  g_assert_true(access_log_busy(test.log));
+  append(log, "I1 1 server.go:1] Tool confirmation for conversation " AGY_ID " step 3 (type=*x approved=true)\n");
+  append(transcript,
+         "NE\",\"content\":\"root\"}\n{\"step_index\":4,\"source\":\"SYSTEM\",\"type\":\"SYSTEM_MESSAGE\"}\n");
+  append(transcript, "not json\n{\"step_index\":5,\"source\":\"MODEL\",\"type\":\"GENERIC\",\"status\":\"ERROR\","
+                     "\"content\":\"no\"}\n");
+  agy_read(agy);
+  const GPtrArray *entries = access_log_entries(test.log);
+  g_assert_cmpuint(entries->len, ==, 4);
+  const Access *command = entries->pdata[1], *file = entries->pdata[2], *other = entries->pdata[3];
+  g_assert_cmpstr(command->detail, ==, "sudo ls");
+  g_assert_cmpstr(command->decision, ==, "you");
+  g_assert_cmpstr(command->received, ==, "root");
+  g_assert_true(command->flags & FLAG_PRIVILEGE);
+  g_assert_cmpstr(file->detail, ==, "/etc/shadow");
+  g_assert_cmpstr(file->decision, ==, "not asked");
+  g_assert_true(file->flags & FLAG_SECRET);
+  g_assert_false(other->done);
+  append(transcript, STEP(6, "MODEL", "PLANNER_RESPONSE", NEW, "\"content\":\"Done\""));
+  agy_read(agy);
+  g_assert_true(other->done);
+  g_assert_false(access_log_busy(test.log));
+  agy_free(agy);
+
+  char *home = g_build_filename(dir, ".gemini", "antigravity-cli", NULL),
+       *history = g_build_filename(home, "history.jsonl", NULL);
+  char *kept = g_build_filename(home, "brain", AGY_ID, NULL);
+  g_mkdir_with_parents(kept, 0700);
+  append(history,
+         "{\"display\":\"/model\",\"workspace\":\"/p\",\"timestamp\":1000,\"conversationId\":\"" AGY_ID "\"}\n"
+         "{\"display\":\"Ask\\nmore\",\"workspace\":\"/p\",\"timestamp\":9000,\"conversationId\":\"" AGY_ID "\"}\n"
+         "{\"display\":\"Gone\",\"workspace\":\"/p\",\"timestamp\":1,\"conversationId\":"
+         "\"00000000-0000-4000-8000-00000000000b\"}\n{\"display\":\"None\",\"workspace\":\"/p\"}\n");
+  g_setenv("CLAUDE_CONFIG_DIR", dir, TRUE);
+  GPtrArray *all = library_read();
+  g_assert_cmpuint(all->len, ==, 1);
+  const PastConversation *c = all->pdata[0];
+  g_assert_cmpint(c->agent, ==, AGENT_AGY);
+  g_assert_cmpstr(c->title, ==, "Ask");
+  g_assert_cmpint(c->time, ==, 9);
+  g_ptr_array_unref(all);
+  g_unlink(history);
+  g_unlink(transcript);
+  g_unlink(log);
+  g_free(kept);
+  g_free(history);
+  g_free(home);
+  access_log_free(test.log);
+  g_string_free(test.got, TRUE);
+  g_free(log);
+  g_free(transcript);
+  g_free(logs);
+}
+
+static void remove_tree(const char *path)
+{
+  GDir *open = g_file_test(path, G_FILE_TEST_IS_SYMLINK) ? NULL : g_dir_open(path, 0, NULL);
+
+  for (const char *name; open && (name = g_dir_read_name(open));) {
+    char *inside = g_build_filename(path, name, NULL);
+    remove_tree(inside);
+    g_free(inside);
+  }
+  if (open)
+    g_dir_close(open);
+  g_remove(path);
+}
+
 int main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
   dir = g_dir_make_tmp("u-lectern-XXXXXX", NULL);
+  g_setenv("HOME", dir, TRUE); /* before GLib asks for it: no files of the user's */
   g_test_add_func("/session/history", test_history);
   g_test_add_func("/session/big-history", test_big_history);
   g_test_add_func("/session/settings", test_settings);
   g_test_add_func("/session/library", test_library);
+  g_test_add_func("/session/agy", test_agy);
   g_test_add_func("/session/hook", test_hook);
   int status = g_test_run();
-  g_rmdir(dir);
+  remove_tree(dir);
   g_free(dir);
   return status;
 }

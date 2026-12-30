@@ -7,7 +7,7 @@
 
 typedef struct AccessWindow AccessWindow;
 
-AccessWindow *access_window_new(App *app, AccessLog *log, Store *store);
+AccessWindow *access_window_new(App *app, AccessLog *log, Store *store, Agent agent);
 void access_window_free(AccessWindow *window);
 void access_window_present(AccessWindow *window);
 /* Opens it and asks for the passphrase the sessions are saved with from then on. */

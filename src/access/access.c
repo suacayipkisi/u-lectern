@@ -298,7 +298,10 @@ static void on_after(AccessLog *log, JsonObject *event, const char *field)
     on_before(log, event);
     entry = g_ptr_array_index(log->entries, log->entries->len - 1);
   }
-  g_set_str(&entry->decision, strcmp(entry->decision, "asking you") == 0 ? "you" : silent_decision(entry->mode));
+  const char *decided = string_of(event, "decided"); /* agy's: session/agy.h */
+  if (!*decided)
+    decided = strcmp(entry->decision, "asking you") == 0 ? "you" : silent_decision(entry->mode);
+  g_set_str(&entry->decision, decided);
   entry->duration = int_of(event, "duration_ms", -1);
   entry->done = TRUE;
   take_result(log, entry, event, field);

@@ -122,7 +122,7 @@ static void test_watch(void)
   guint found = 0;
 
   g_assert_true(g_spawn_async(NULL, argv, NULL, G_SPAWN_DO_NOT_REAP_CHILD, NULL, NULL, &pid, NULL));
-  Watch *watch = watch_new(log, pid);
+  Watch *watch = watch_new(log, pid, "Claude Code", NULL, NULL);
   gint64 end = g_get_monotonic_time() + 5 * G_USEC_PER_SEC;
   while (found < 2 && g_get_monotonic_time() < end) {
     g_main_context_iteration(NULL, FALSE);

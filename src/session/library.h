@@ -1,13 +1,17 @@
 /*
- * The conversations Claude Code keeps on this computer (~/.claude/projects, or $CLAUDE_CONFIG_DIR): their names,
- * folders and times. Only the start and the end of each file are read. GLib and json-glib only.
+ * The conversations Claude Code and agy keep on this computer: their names, folders and times. Claude Code's are in
+ * ~/.claude/projects (or $CLAUDE_CONFIG_DIR), and only the start and the end of each file are read; agy's are listed in
+ * its history.jsonl. GLib and json-glib only.
  */
 #pragma once
+
+#include "session/agent.h"
 
 #include <gio/gio.h>
 
 typedef struct {
-  char *id;     /* for claude --resume */
+  Agent agent;
+  char *id;     /* for --resume */
   char *folder; /* where it ran, and must run again */
   char *title;  /* the user's name for it, else Claude Code's, else the first message's first line */
   gint64 time;  /* when it was last written to, seconds since 1970 */

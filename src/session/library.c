@@ -1,6 +1,7 @@
 /* See library.h. */
 #include "session/library.h"
 
+#include "session/agy.h"
 #include "session/history.h"
 
 #include <glib/gstdio.h>
@@ -157,6 +158,52 @@ static int by_time(gconstpointer a, gconstpointer b)
   return (one->time < other->time) - (one->time > other->time);
 }
 
+/* agy's: a line for each message sent, with its conversation; the first message names it. */
+static void read_agy(GPtrArray *all, JsonParser *parser)
+{
+  char *dir = agy_data_dir(), *path = g_build_filename(dir, "history.jsonl", NULL), *text = NULL;
+  GHashTable *known = g_hash_table_new(g_str_hash, g_str_equal);
+
+  g_file_get_contents(path, &text, NULL, NULL);
+  for (char *line = text, *end; line && *line; line = end) {
+    end = strchr(line, '\n');
+    if (end)
+      *end++ = '\0';
+    if (!json_parser_load_from_data(parser, line, -1, NULL))
+      continue;
+    JsonNode *root = json_parser_get_root(parser);
+    JsonObject *said = root && JSON_NODE_HOLDS_OBJECT(root) ? json_node_get_object(root) : NULL;
+    const char *id = said ? string_of(said, "conversationId") : NULL,
+               *folder = said ? string_of(said, "workspace") : NULL;
+    const char *title = said ? string_of(said, "display") : NULL;
+    if (!id || !folder || !title || !*title || !g_uuid_string_is_valid(id)) /* it becomes an argument of agy's */
+      continue;
+    PastConversation *c = g_hash_table_lookup(known, id);
+    if (!c) {
+      char *kept = g_build_filename(dir, "brain", id, NULL);
+      gboolean there = g_file_test(kept, G_FILE_TEST_IS_DIR);
+      g_free(kept);
+      if (!there) /* deleted since */
+        continue;
+      c = g_new0(PastConversation, 1);
+      c->agent = AGENT_AGY;
+      c->id = g_strdup(id);
+      c->folder = g_strdup(folder);
+      c->title = g_utf8_make_valid(title, (gssize)strcspn(title, "\r\n"));
+      g_hash_table_insert(known, c->id, c);
+      g_ptr_array_add(all, c);
+    } else if (c->title[0] == '/' && title[0] != '/') { /* a command says less than a question */
+      g_free(c->title);
+      c->title = g_utf8_make_valid(title, (gssize)strcspn(title, "\r\n"));
+    }
+    c->time = MAX(c->time, json_object_get_int_member_with_default(said, "timestamp", 0) / 1000);
+  }
+  g_hash_table_destroy(known);
+  g_free(text);
+  g_free(path);
+  g_free(dir);
+}
+
 GPtrArray *library_read(void)
 {
   GPtrArray *all = g_ptr_array_new_with_free_func(conversation_free);
@@ -186,6 +233,7 @@ GPtrArray *library_read(void)
   }
   if (projects)
     g_dir_close(projects);
+  read_agy(all, parser);
   g_object_unref(parser);
   g_free(root);
   g_ptr_array_sort(all, by_time);

@@ -15,7 +15,7 @@ typedef struct {
   App *app;
   SettingsFuncs funcs;
   gpointer data;
-  GtkWidget *window, *args_problem;
+  GtkWidget *window;
 } SettingsWindow;
 
 /* Where a page's next row goes. */
@@ -261,21 +261,34 @@ static GtkWidget *themes(Page *page)
   return drop;
 }
 
-static void on_args(GtkEditable *entry, gpointer data G_GNUC_UNUSED)
+static void on_args(GtkEditable *entry, char **setting)
 {
   SettingsWindow *w = window_of(entry);
   const char *text = gtk_editable_get_text(entry);
   gboolean empty = !text[strspn(text, " \t")];
   GError *error = NULL;
 
-  gboolean ok = empty || g_shell_parse_argv(text, NULL, NULL, &error);
-  gtk_label_set_text(GTK_LABEL(w->args_problem), ok ? "" : error->message);
-  gtk_widget_set_visible(w->args_problem, !ok);
-  g_clear_error(&error);
-  if (!ok) /* a quote still open: saved once it is closed */
+  if (!empty && !g_shell_parse_argv(text, NULL, NULL, &error)) { /* a quote still open: saved once it is closed */
+    gtk_widget_add_css_class(GTK_WIDGET(entry), "error");
+    gtk_widget_set_tooltip_text(GTK_WIDGET(entry), error->message);
+    g_error_free(error);
     return;
-  g_set_str(&w->app->settings.claude_args, empty ? NULL : text);
-  settings_save(w->app, &w->app->settings.claude_args);
+  }
+  gtk_widget_remove_css_class(GTK_WIDGET(entry), "error");
+  gtk_widget_set_tooltip_text(GTK_WIDGET(entry), NULL);
+  g_set_str(setting, empty ? NULL : text);
+  settings_save(w->app, setting);
+}
+
+static GtkWidget *args_for(Page *page, char **setting, const char *example)
+{
+  GtkWidget *entry = control_of(page, gtk_entry_new());
+
+  gtk_entry_set_placeholder_text(GTK_ENTRY(entry), example);
+  gtk_editable_set_width_chars(GTK_EDITABLE(entry), 28);
+  gtk_editable_set_text(GTK_EDITABLE(entry), *setting ? *setting : "");
+  g_signal_connect(entry, "changed", G_CALLBACK(on_args), setting);
+  return entry;
 }
 
 static void open_path(SettingsWindow *w, const char *path)
@@ -355,7 +368,7 @@ static void add_general(SettingsWindow *w, GtkStack *stack)
           switch_for(&page, &app->settings.reopen));
   add_row(&page, "Continue the last conversation", "A project opens with the conversation it had last, if any",
           switch_for(&page, &app->settings.resume));
-  add_row(&page, "Close with Claude Code", "The window closes when you leave Claude Code (/exit)",
+  add_row(&page, "Close at the exit", "The window closes when you leave Claude Code or agy (/exit)",
           switch_for(&page, &app->settings.close_at_exit));
   add_row(&page, "Remember the window's size", "And how it is divided", switch_for(&page, &app->settings.keep_size));
   char **recent = settings_recent();
@@ -395,9 +408,6 @@ static void add_answers(SettingsWindow *w, GtkStack *stack)
           percent_for(&page, &app->settings.preview_scale, 50, 300));
   add_row(&page, "Text width (px)", "Longer lines wrap here; the text stays in the middle",
           number_for(&page, &app->settings.answers_width, 400, 4000, 20));
-  add_row(&page, "Ask for drawn formulas",
-          "One sentence to Claude, or it writes formulas as plain text in a terminal. From the next start on",
-          switch_for(&page, &app->settings.ask_math));
 }
 
 static void add_terminal(SettingsWindow *w, GtkStack *stack)
@@ -409,21 +419,26 @@ static void add_terminal(SettingsWindow *w, GtkStack *stack)
           percent_for(&page, &app->settings.font_scale, 50, 300));
 #ifndef G_OS_WIN32
   add_row(&page, "Line height (%)", NULL, percent_for(&page, &app->settings.line_height, 100, 200));
-  add_row(&page, "Bell", "A sound when Claude Code rings the terminal's bell", switch_for(&page, &app->settings.bell));
+  add_row(&page, "Bell", "A sound when the program rings the terminal's bell", switch_for(&page, &app->settings.bell));
 #endif
   add_row(&page, "Lines kept", "How far the terminal scrolls back",
           number_for(&page, &app->settings.scrollback, 0, 1000000, 1000));
-  GtkWidget *args = control_of(&page, gtk_entry_new());
-  gtk_entry_set_placeholder_text(GTK_ENTRY(args), "--model opus");
-  gtk_editable_set_width_chars(GTK_EDITABLE(args), 28);
-  gtk_editable_set_text(GTK_EDITABLE(args), app->settings.claude_args ? app->settings.claude_args : "");
-  g_signal_connect(args, "changed", G_CALLBACK(on_args), NULL);
-  add_row(&page, "Arguments for claude", "Added at every start, before those you type. From the next start on", args);
-  w->args_problem = gtk_label_new(NULL);
-  gtk_widget_add_css_class(w->args_problem, "error");
-  gtk_label_set_xalign(GTK_LABEL(w->args_problem), 1);
-  gtk_widget_set_visible(w->args_problem, FALSE);
-  gtk_grid_attach(page.grid, w->args_problem, 0, page.row++, 2, 1);
+}
+
+static void add_programs(SettingsWindow *w, GtkStack *stack)
+{
+  App *app = w->app;
+  Page page = add_page(w, stack, "programs", "Claude and agy");
+
+  add_row(&page, "Open projects with", "The start window asks each time; this is its first choice",
+          choice_for(&page, &app->settings.agent,
+                     (const char *const[]){ agent_title(AGENT_CLAUDE), agent_title(AGENT_AGY), NULL }));
+  add_row(&page, "Arguments for claude", "Added at every start, before those you type. From the next start on",
+          args_for(&page, &app->settings.args[AGENT_CLAUDE], "--model opus"));
+  add_row(&page, "Arguments for agy", NULL, args_for(&page, &app->settings.args[AGENT_AGY], "--mode plan"));
+  add_row(&page, "Ask Claude for drawn formulas",
+          "One sentence to Claude, or it writes formulas as plain text in a terminal. From the next start on",
+          switch_for(&page, &app->settings.ask_math));
 }
 
 static void add_access(SettingsWindow *w, GtkStack *stack)
@@ -435,7 +450,7 @@ static void add_access(SettingsWindow *w, GtkStack *stack)
   gtk_widget_set_sensitive(save, !saved && w->funcs.save_sessions);
   add_row(&page, "Save sessions encrypted",
           saved ? "Each session is saved; only your passphrase opens them"
-                : "What Claude did, readable only with a passphrase you choose. Until then it is gone with the window",
+                : "What was done, readable only with a passphrase you choose. Until then it is gone with the window",
           save);
   add_row(&page, "Your own important paths", "watch.txt: files and folders to mark, one a line. From the next start on",
           button_for(&page, "Open", G_CALLBACK(on_open_watched)));
@@ -473,6 +488,7 @@ void settings_window_show(App *app, const SettingsFuncs *funcs, gpointer data)
   gtk_widget_add_css_class(w->window, "u-lectern-settings");
   add_general(w, GTK_STACK(stack));
   add_appearance(w, GTK_STACK(stack));
+  add_programs(w, GTK_STACK(stack));
   add_answers(w, GTK_STACK(stack));
   add_terminal(w, GTK_STACK(stack));
   add_access(w, GTK_STACK(stack));

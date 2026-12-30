@@ -1,0 +1,42 @@
+#!/usr/bin/python3 -I
+"""Stands in for agy in tests: writes the log and the transcript of a made-up conversation, spends no tokens."""
+import datetime, json, os, sys, time
+
+args = sys.argv[1:]
+ID = "11111111-2222-3333-4444-55555555555a"
+log = args[args.index("--log-file") + 1]
+logs = os.path.expanduser(f"~/.gemini/antigravity-cli/brain/{ID}/.system_generated/logs")
+os.makedirs(logs, exist_ok=True)
+print("fake agy", args, flush=True)
+number = 0
+
+
+def say(text):
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"I1230 05:00:00.000000 1 server.go:1] {text}\n")
+
+
+def step(source, kind, content="", status="DONE", **more):
+    global number
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    line = {"step_index": number, "source": source, "type": kind, "status": status, "created_at": now, "content": content}
+    with open(f"{logs}/transcript_full.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(line | more) + "\n")
+    number += 1
+
+
+say(f"Sending user message to conversation {ID} (items=1, media=0, tags=0)")
+step("USER_EXPLICIT", "USER_INPUT", "<USER_REQUEST>\nWhy does softmax use $e^x$?\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n")
+step("MODEL", "PLANNER_RESPONSE", "I look first.", tool_calls=[
+    {"name": "run_command", "args": {"CommandLine": "sudo dnf install foo", "WaitMsBeforeAsync": 500}},
+    {"name": "read_file", "args": {"Path": os.path.expanduser("~/.ssh/config")}},
+    {"name": "search_web", "args": {"query": "softmax"}}])
+time.sleep(0.5)
+say(f"Tool confirmation for conversation {ID} step {number} (type=*x.Step_Generic approved=true)")
+step("MODEL", "GENERIC", "sudo: a password is required")
+step("MODEL", "GENERIC", "Host example\n")
+step("MODEL", "GENERIC", "no network", status="ERROR")
+answer = os.path.join(os.path.dirname(os.path.abspath(__file__)), "answer.md")
+step("MODEL", "PLANNER_RESPONSE", open(answer, encoding="utf-8").read())
+while True:
+    time.sleep(1)

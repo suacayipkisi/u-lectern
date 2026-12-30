@@ -15,25 +15,33 @@ static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, App *app)
   g_free(app);
 }
 
+/* The program picked at the top right. */
+static Agent chosen_agent(App *app)
+{
+  GtkDropDown *drop = g_object_get_data(G_OBJECT(app->window), "agent");
+
+  return (Agent)gtk_drop_down_get_selected(drop);
+}
+
 /* The project's window first: the application ends with its last window. */
-static void open_folder(App *app, const char *folder, const char *conversation)
+static void open_folder(App *app, Agent agent, const char *folder, const char *conversation)
 {
   char *args[] = { (char *)(conversation ? "--resume" : NULL), (char *)conversation, NULL };
 
-  window_new(gtk_window_get_application(app->window), folder, args);
+  window_new(gtk_window_get_application(app->window), agent, folder, args);
   gtk_window_destroy(app->window);
 }
 
-static void on_conversation(const char *folder, const char *id, gpointer app)
+static void on_conversation(const PastConversation *c, gpointer app)
 {
-  open_folder(app, folder, id);
+  open_folder(app, c->agent, c->folder, c->id);
 }
 
 static void on_row(GtkListBox *list G_GNUC_UNUSED, GtkListBoxRow *row, App *app)
 {
   char *folder = g_strdup(g_object_get_data(G_OBJECT(row), "folder")); /* the row goes with the window */
 
-  open_folder(app, folder, NULL);
+  open_folder(app, chosen_agent(app), folder, NULL);
   g_free(folder);
 }
 
@@ -44,7 +52,8 @@ static void on_chosen(GObject *dialog, GAsyncResult *result, gpointer data)
   char *folder = file ? g_file_get_path(file) : NULL;
 
   if (folder && gtk_widget_get_visible(GTK_WIDGET(window)))
-    open_folder(g_object_get_data(G_OBJECT(window), "app"), folder, NULL);
+    open_folder(g_object_get_data(G_OBJECT(window), "app"), chosen_agent(g_object_get_data(G_OBJECT(window), "app")),
+                folder, NULL);
   g_free(folder);
   g_clear_object(&file);
   g_object_unref(window);
@@ -143,6 +152,14 @@ void start_window_new(GtkApplication *application)
     gtk_box_append(GTK_BOX(bar), button);
   }
   gtk_widget_add_css_class(bar, "pages");
+  GtkWidget *agent =
+      gtk_drop_down_new_from_strings((const char *const[]){ agent_title(AGENT_CLAUDE), agent_title(AGENT_AGY), NULL });
+  gtk_drop_down_set_selected(GTK_DROP_DOWN(agent), (guint)app->settings.agent);
+  gtk_widget_set_tooltip_text(agent, "What a project opens with");
+  gtk_widget_set_hexpand(agent, TRUE);
+  gtk_widget_set_halign(agent, GTK_ALIGN_END);
+  g_object_set_data(G_OBJECT(app->window), "agent", agent);
+  gtk_box_append(GTK_BOX(bar), agent);
   conversations_refresh(past, NULL);
   gtk_box_append(GTK_BOX(box), bar);
   gtk_box_append(GTK_BOX(box), stack);

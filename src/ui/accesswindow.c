@@ -29,6 +29,7 @@ struct AccessWindow {
   App *app;
   AccessLog *log;
   Store *store;
+  Agent agent;
   GtkWidget *window, *summary, *search, *detail, *foot, *save, *back, *list, *empty;
   GListStore *rows;
   GtkFilter *filter;
@@ -92,8 +93,8 @@ static void update_texts(AccessWindow *w)
     sent += entry->size; /* what was only seen running has none */
   }
   char *size = size_text(sent), *text;
-  text = g_strdup_printf("%u important · %u routine · %s sent to Claude", important, entries->len - important,
-                         sent ? size : "nothing");
+  text = g_strdup_printf("%u important · %u routine · %s sent to %s", important, entries->len - important,
+                         sent ? size : "nothing", w->saved ? "the model" : agent_name(w->agent));
   gtk_label_set_text(GTK_LABEL(w->summary), text);
   g_free(text);
   g_free(size);
@@ -338,7 +339,7 @@ static void ask_passphrase(AccessWindow *w, const char *path)
   GtkWidget *note =
       gtk_label_new(path ? "The passphrase of your saved sessions"
                          : "Sessions are saved encrypted from now on, and only this passphrase opens them. "
-                           "It cannot be recovered. Do not give it to Claude.");
+                           "It cannot be recovered. Do not give it to an AI.");
   GtkWidget *done = gtk_button_new_with_label(path ? "Open" : "Save Sessions");
 
   ask->w = w;
@@ -524,7 +525,7 @@ static GtkWidget *make_foot(AccessWindow *w)
   return foot;
 }
 
-AccessWindow *access_window_new(App *app, AccessLog *log, Store *store)
+AccessWindow *access_window_new(App *app, AccessLog *log, Store *store, Agent agent)
 {
   AccessWindow *w = g_new0(AccessWindow, 1);
   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0), *panes = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
@@ -534,6 +535,7 @@ AccessWindow *access_window_new(App *app, AccessLog *log, Store *store)
   w->app = app;
   w->log = log;
   w->store = store;
+  w->agent = agent;
   w->window = gtk_window_new();
   gtk_window_set_title(GTK_WINDOW(w->window), "Access");
   gtk_window_set_default_size(GTK_WINDOW(w->window), 940, 600);

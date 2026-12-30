@@ -18,6 +18,9 @@ void events_free(Events *events);
 /* The socket's path, for $ULECTERN_SOCKET. */
 const char *events_path(Events *events);
 
+/* Where a program may write its log: beside the socket, gone with it. */
+const char *events_log_path(Events *events);
+
 /* The settings that add the hooks to a session (claude --settings): hook is u-lectern-hook's path; user, the
  * JSON or the file the user gave --settings themselves (or NULL), whose settings are kept. tell_resumed: told to
  * Claude once when an earlier conversation goes on (or NULL), as that keeps the system prompt it began with. */

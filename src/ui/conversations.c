@@ -135,8 +135,8 @@ static void on_bind(GtkSignalListItemFactory *factory G_GNUC_UNUSED, GtkListItem
   const char *state = g_strcmp0(c->id, l->open) == 0                ? "open here"
                       : !g_file_test(c->folder, G_FILE_TEST_IS_DIR) ? "its folder is gone"
                                                                     : NULL;
-  char *below = g_strdup_printf("%s%s%s%s%s", when, l->all ? "  ·  " : "", l->all ? where : "", state ? "  ·  " : "",
-                                state ? state : "");
+  char *below = g_strdup_printf("%s%s%s%s%s%s", when, c->agent == AGENT_AGY ? "  ·  agy" : "", l->all ? "  ·  " : "",
+                                l->all ? where : "", state ? "  ·  " : "", state ? state : "");
 
   gtk_label_set_text(GTK_LABEL(title), c->title);
   gtk_label_set_text(GTK_LABEL(gtk_widget_get_next_sibling(title)), below);
@@ -153,7 +153,7 @@ static void on_activate(GtkListView *view G_GNUC_UNUSED, guint position, List *l
 
   if (past && g_strcmp0(past->conversation->id, l->open) != 0 &&
       g_file_test(past->conversation->folder, G_FILE_TEST_IS_DIR)) /* also a double click: once */
-    l->func(past->conversation->folder, past->conversation->id, l->data);
+    l->func(past->conversation, l->data);
   g_clear_object(&past); /* it kept the conversation: func may have ended the list */
 }
 

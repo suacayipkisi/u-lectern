@@ -15,6 +15,7 @@ struct Events {
   char *dir, *path, *settings;
   EventFunc func;
   gpointer data;
+  char *log;
 };
 
 /* The hooks a session gets. MessageDisplay is waited for by Claude Code before it shows each piece of an
@@ -144,6 +145,7 @@ Events *events_new(EventFunc func, gpointer data, GError **error)
     return NULL;
   }
   events->path = g_build_filename(events->dir, "events", NULL);
+  events->log = g_build_filename(events->dir, "log", NULL);
   address = g_unix_socket_address_new(events->path);
   events->service = g_socket_service_new();
   gboolean listening = g_socket_listener_add_address(G_SOCKET_LISTENER(events->service), address, G_SOCKET_TYPE_STREAM,
@@ -173,6 +175,9 @@ void events_free(Events *events)
     g_unlink(events->path);
   if (events->settings)
     g_unlink(events->settings);
+  if (events->log)
+    g_unlink(events->log);
+  g_free(events->log);
   g_free(events->settings);
   if (events->dir)
     g_rmdir(events->dir);
@@ -184,6 +189,11 @@ void events_free(Events *events)
 const char *events_path(Events *events)
 {
   return events->path;
+}
+
+const char *events_log_path(Events *events)
+{
+  return events->log;
 }
 
 /* The user's own --settings, as an object. */

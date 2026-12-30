@@ -10,6 +10,7 @@
 
 typedef struct Watch Watch;
 
-/* Watches pid and what it starts, into log. */
-Watch *watch_new(AccessLog *log, int pid);
+/* Watches pid, the program title, and what it starts, into log. before (or NULL) is called ahead of each look: what
+ * the program reported by then has to be in the log. */
+Watch *watch_new(AccessLog *log, int pid, const char *title, void (*before)(gpointer data), gpointer data);
 void watch_free(Watch *watch);

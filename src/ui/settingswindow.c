@@ -4,11 +4,13 @@
 #include "access/store.h"
 #include "identity.h"
 #include "preview/preview.h"
+#include "preview/state.h"
 #include "ui/palette.h"
 #include "ui/settings.h"
 #include "ui/style.h"
 
 #include <glib/gstdio.h>
+#include <math.h>
 #include <string.h>
 
 typedef struct {
@@ -16,6 +18,7 @@ typedef struct {
   SettingsFuncs funcs;
   gpointer data;
   GtkWidget *window;
+  GtkWidget *answers_font, *answers_size; /* two controls of one text size */
 } SettingsWindow;
 
 /* Where a page's next row goes. */
@@ -164,7 +167,38 @@ static PangoFontDescription *font_now(App *app, char *const *setting)
     name = setting == &app->settings.font ? DEFAULT_FONT : FONT_TEXT_FIRST " 10.5";
   PangoFontDescription *font = pango_font_description_from_string(system ? system : name);
   g_free(system);
+  if (setting == &app->settings.answers_font) /* its size is the answers' text size */
+    pango_font_description_set_size(font,
+                                    (int)(round(BODY_POINTS * app->settings.preview_scale * 10) / 10 * PANGO_SCALE));
   return font;
+}
+
+static void on_font(GtkFontDialogButton *button, GParamSpec *spec, char **setting);
+static void on_answers_size(GtkSpinButton *spin, gpointer data);
+
+/* The font button shows what the settings say. */
+static void show_font(SettingsWindow *w, GtkWidget *button, char **setting)
+{
+  PangoFontDescription *font = font_now(w->app, setting);
+
+  g_signal_handlers_block_by_func(button, on_font, setting);
+  gtk_font_dialog_button_set_font_desc(GTK_FONT_DIALOG_BUTTON(button), font);
+  g_signal_handlers_unblock_by_func(button, on_font, setting);
+  pango_font_description_free(font);
+}
+
+/* The answers' text size, chosen with their font: also in its own row. */
+static void set_answers_scale(SettingsWindow *w, double scale)
+{
+  double *setting = &w->app->settings.preview_scale;
+
+  *setting = CLAMP(scale, 0.5, 3);
+  g_signal_handlers_block_by_func(w->answers_size, on_percent, setting);
+  g_signal_handlers_block_by_func(w->answers_size, on_answers_size, NULL); /* the font button is right already */
+  gtk_spin_button_set_value(GTK_SPIN_BUTTON(w->answers_size), *setting * 100);
+  g_signal_handlers_unblock_by_func(w->answers_size, on_answers_size, NULL);
+  g_signal_handlers_unblock_by_func(w->answers_size, on_percent, setting);
+  settings_save(w->app, setting);
 }
 
 static void on_font(GtkFontDialogButton *button, GParamSpec *spec G_GNUC_UNUSED, char **setting)
@@ -174,8 +208,16 @@ static void on_font(GtkFontDialogButton *button, GParamSpec *spec G_GNUC_UNUSED,
 
   if (!font)
     return;
+  if (setting == &w->app->settings.answers_font) {
+    if (pango_font_description_get_size(font) > 0)
+      set_answers_scale(w, (double)pango_font_description_get_size(font) / PANGO_SCALE / BODY_POINTS);
+    font = pango_font_description_copy(font);
+    pango_font_description_unset_fields(font, PANGO_FONT_MASK_SIZE);
+  } else
+    font = pango_font_description_copy(font);
   g_free(*setting);
   *setting = pango_font_description_to_string(font);
+  pango_font_description_free(font);
   style_set_fonts(w->app);
   changed(w, setting);
 }
@@ -188,11 +230,9 @@ static void on_font_reset(GtkButton *clicked, const char *value)
   SettingsWindow *w = window_of(button);
 
   g_set_str(setting, value);
-  PangoFontDescription *font = font_now(w->app, setting);
-  g_signal_handlers_block_by_func(button, on_font, setting);
-  gtk_font_dialog_button_set_font_desc(GTK_FONT_DIALOG_BUTTON(button), font);
-  g_signal_handlers_unblock_by_func(button, on_font, setting);
-  pango_font_description_free(font);
+  if (setting == &w->app->settings.answers_font && !value)
+    set_answers_scale(w, 1);
+  show_font(w, button, setting);
   style_set_fonts(w->app);
   changed(w, setting);
 }
@@ -220,8 +260,8 @@ static GtkWidget *font_for(Page *page, char **setting, gboolean monospace)
   }
   gtk_font_dialog_button_set_font_desc(GTK_FONT_DIALOG_BUTTON(button), font);
   pango_font_description_free(font);
-  if (setting == &page->w->app->settings.answers_font) /* its size is the answers' text size */
-    gtk_font_dialog_button_set_level(GTK_FONT_DIALOG_BUTTON(button), GTK_FONT_LEVEL_FAMILY);
+  if (setting == &page->w->app->settings.answers_font)
+    page->w->answers_font = button;
   g_object_set_data(G_OBJECT(button), "setting", setting);
   g_signal_connect(button, "notify::font-desc", G_CALLBACK(on_font), setting);
   g_signal_connect(standard, "clicked", G_CALLBACK(on_font_reset), NULL);
@@ -233,6 +273,13 @@ static GtkWidget *font_for(Page *page, char **setting, gboolean monospace)
     gtk_box_append(GTK_BOX(box), system);
   }
   return box;
+}
+
+static void on_answers_size(GtkSpinButton *spin, gpointer data G_GNUC_UNUSED)
+{
+  SettingsWindow *w = window_of(spin);
+
+  show_font(w, w->answers_font, &w->app->settings.answers_font);
 }
 
 /* The other rows ------------------------------------------------------------------------------- */
@@ -388,7 +435,8 @@ static void add_appearance(SettingsWindow *w, GtkStack *stack)
   add_row(&page, "Color theme", NULL, themes(&page));
   add_row(&page, "Interface font", "Title bar, lists and windows",
           font_for(&page, &app->settings.interface_font, FALSE));
-  add_row(&page, "Answers font", "Formulas keep their own", font_for(&page, &app->settings.answers_font, FALSE));
+  add_row(&page, "Answers font", "Its size is the answers' text size. Formulas keep their own font",
+          font_for(&page, &app->settings.answers_font, FALSE));
   add_row(&page, "Terminal and code font", "Code in the answers has it too",
           font_for(&page, &app->settings.font, TRUE));
 }
@@ -404,8 +452,9 @@ static void add_answers(SettingsWindow *w, GtkStack *stack)
       &page, "Place", NULL,
       choice_for(&page, &app->settings.answers_side,
                  (const char *const[]){ "Right of the terminal", "Left of the terminal", "Below the terminal", NULL }));
-  add_row(&page, "Text size (%)", "Also Ctrl+Shift++ and Ctrl+Shift+- with the answers in focus",
-          percent_for(&page, &app->settings.preview_scale, 50, 300));
+  w->answers_size = percent_for(&page, &app->settings.preview_scale, 50, 300);
+  g_signal_connect(w->answers_size, "value-changed", G_CALLBACK(on_answers_size), NULL); /* after on_percent */
+  add_row(&page, "Text size (%)", "Also Ctrl+Shift++ and Ctrl+Shift+- after a click in the answers", w->answers_size);
   add_row(&page, "Text width (px)", "Longer lines wrap here; the text stays in the middle",
           number_for(&page, &app->settings.answers_width, 400, 4000, 20));
 }

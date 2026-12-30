@@ -80,7 +80,6 @@ struct _VteTerminal {
 
   Pty *pty;
   gboolean cmd;       /* the program is cmd.exe: see feed_child() */
-  gboolean no_ctrl_u; /* cmd or PowerShell: Ctrl+U does not empty the line there */
   char *cwd;          /* what the shell said its folder is (OSC 7 or 9;9) */
   GString *osc;       /* an OSC being read */
 
@@ -910,8 +909,7 @@ static void append_argument(GString *line, const char *arg)
   g_string_append_c(line, '"');
 }
 
-/* A Unix shell's path ($SHELL from Git Bash or MSYS2: /usr/bin/bash) is looked up by its name, as
- * sh is when PATH has none (a plugin's "terminal-open Tab -- sh -c ..."). */
+/* A program without a folder is looked up. */
 static char *program_path(const char *program)
 {
   if (g_path_is_absolute(program) && program[0] != '/')
@@ -949,20 +947,6 @@ static gunichar2 *environment_block(char **envv, gboolean cmd)
   return (gunichar2 *)g_string_free(block, FALSE);
 }
 
-/* PowerShell's prompt says its folder too (OSC 9;9), in front of the user's own, which the profile has set by
- * then. That one runs first: it may show how the last command ended ($?). */
-static const char *const powershell_prompt =
-    "$global:TCodePrompt = $function:prompt; "
-    "function global:prompt { $shown = & $global:TCodePrompt; $at = $ExecutionContext.SessionState.Path.CurrentLocation; "
-    "if ($at.Provider.Name -eq 'FileSystem') "
-    "{ $shown = [char]27 + ']9;9;' + $at.ProviderPath + [char]27 + '\\' + $shown }; $shown }";
-
-static gboolean is_powershell(const char *name)
-{
-  return g_ascii_strcasecmp(name, "powershell.exe") == 0 || g_ascii_strcasecmp(name, "pwsh.exe") == 0 ||
-         g_ascii_strcasecmp(name, "powershell") == 0 || g_ascii_strcasecmp(name, "pwsh") == 0;
-}
-
 static gboolean start_program(VteTerminal *term, const char *dir, char **argv, char **envv, GError **error)
 {
   HANDLE in_read = NULL, in_write = NULL, out_read = NULL, out_write = NULL;
@@ -976,27 +960,11 @@ static gboolean start_program(VteTerminal *term, const char *dir, char **argv, c
   SIZE_T size = 0;
   gboolean ok = FALSE;
 
-  /* Windows runs no "#!" line: the program it names runs the script (a plugin's tab can be one) */
-  if (win32_is_script(path)) {
-    char **interpreter = win32_script_argv(path);
-    if (!interpreter) {
-      g_set_error(error, G_SPAWN_ERROR, G_SPAWN_ERROR_NOENT, "%s: the program on its #! line is not installed", path);
-      goto out;
-    }
-    for (int i = 0; interpreter[i]; i++)
-      append_argument(line, interpreter[i]);
-    g_strfreev(interpreter);
-  }
   append_argument(line, path);
   for (int i = 1; argv[i]; i++)
     append_argument(line, argv[i]);
-  if (cmd && !argv[1]) /* UTF-8 from the programs it runs too, like everything else t-code reads */
+  if (cmd && !argv[1]) /* UTF-8 from the programs it runs too, like everything else the program reads */
     g_string_append(line, " /K \"chcp 65001>nul\"");
-  if (is_powershell(name) && !argv[1]) {
-    append_argument(line, "-NoExit");
-    append_argument(line, "-Command");
-    append_argument(line, powershell_prompt);
-  }
 
   if (!CreatePipe(&in_read, &in_write, NULL, 0) || !CreatePipe(&out_read, &out_write, NULL, 0)) {
     g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", g_win32_error_message((int)GetLastError()));
@@ -1023,7 +991,7 @@ static gboolean start_program(VteTerminal *term, const char *dir, char **argv, c
   }
   /* Ctrl+C ends the program: a parent that ignored it would pass that on (MSYS2's shells do) */
   SetConsoleCtrlHandler(NULL, FALSE);
-  /* t-code's own standard handles (a log file) must not be the program's */
+  /* the program's own standard handles (a log file) must not be the program's */
   si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
   wline = g_utf8_to_utf16(line->str, -1, NULL, NULL, NULL);
   wdir = dir ? g_utf8_to_utf16(dir, -1, NULL, NULL, NULL) : NULL;
@@ -1050,8 +1018,7 @@ static gboolean start_program(VteTerminal *term, const char *dir, char **argv, c
   detach(term);
   term->pty = pty; /* the terminal's reference */
   term->cmd = cmd;
-  term->no_ctrl_u = cmd || is_powershell(name);
-  g_thread_unref(g_thread_new("t-code-pty", read_output, g_atomic_rc_box_acquire(pty)));
+  g_thread_unref(g_thread_new("the program-pty", read_output, g_atomic_rc_box_acquire(pty)));
   g_child_watch_add_full(G_PRIORITY_DEFAULT, pty->process, on_exit, g_atomic_rc_box_acquire(pty), pty_unref);
   ok = TRUE;
 
@@ -1119,17 +1086,6 @@ void vte_terminal_feed_child(VteTerminal *term, const char *text, gssize length)
   scroll_to_bottom(term);
   if (len == 1 && text[0] == '\x0c' && cmd_waits(term)) {
     pty_write(term, WIN32_ESCAPE_KEY "cls\r", strlen(WIN32_ESCAPE_KEY "cls\r"));
-    return;
-  }
-  if (term->no_ctrl_u && memchr(text, 0x15, len)) { /* t-code sends Ctrl+U before a command */
-    for (const char *p = text, *end = text + len; p < end;) {
-      const char *u = memchr(p, 0x15, (gsize)(end - p));
-      pty_write(term, p, (gsize)((u ? u : end) - p));
-      if (!u)
-        break;
-      pty_write(term, WIN32_ESCAPE_KEY, strlen(WIN32_ESCAPE_KEY));
-      p = u + 1;
-    }
     return;
   }
   pty_write(term, text, len);

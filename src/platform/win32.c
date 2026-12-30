@@ -1,6 +1,5 @@
 /*
- * Processes on Windows (see win32.h): a process's tree read from a Toolhelp snapshot, ended with
- * TerminateProcess.
+ * What the program needs from Windows (see win32.h): processes from a Toolhelp snapshot, paths, the console.
  */
 #include <glib.h>
 #ifdef G_OS_WIN32
@@ -8,7 +7,12 @@
 #include "platform/win32.h"
 
 #include <windows.h>
+#include <psapi.h>
+#include <stdio.h>
+#include <string.h>
 #include <tlhelp32.h>
+
+/* Processes -------------------------------------------------------------------------------------- */
 
 /* When the process started; 0 when it cannot be read. */
 static ULONGLONG start_time(HANDLE process)
@@ -91,9 +95,6 @@ static void end_process(DWORD pid)
 
 /* Reading processes ------------------------------------------------------------------------------ */
 
-#include <psapi.h>
-#include <string.h>
-
 typedef struct {
   DWORD ppid, threads;
   char *name;
@@ -108,10 +109,10 @@ static void entry_free(gpointer data)
 }
 
 /* Every process (pid -> Entry *) from one Toolhelp snapshot, taken again when it is over 200 ms old (or
- * fresh is set): the Process Monitor reads each process and its children, all from the same moment. */
+ * fresh is set): a look reads each process and its children, all from the same moment. */
 static GHashTable *snapshot(gboolean fresh)
 {
-  /* one per thread: the Process Monitor reads its first look in a thread of its own */
+  /* one per thread */
   static thread_local GHashTable *table;
   static thread_local gint64 taken;
   gint64 now = g_get_monotonic_time();
@@ -155,7 +156,7 @@ int win32_proc_read(int pid, Win32Proc *out)
   GHashTable *table = ok ? snapshot(FALSE) : NULL;
   Entry *e = table ? g_hash_table_lookup(table, GINT_TO_POINTER(pid)) : NULL;
   /* started since the snapshot (a terminal's program, read as it starts, 200 ms after another): its
-   * Children were never made, and t-code left it running as it closed */
+   * children were never seen */
   if (ok && !e && (table = snapshot(TRUE)))
     e = g_hash_table_lookup(table, GINT_TO_POINTER(pid));
   ok = ok && e && GetProcessTimes(h, &created, &exited, &kernel, &user);
@@ -175,42 +176,8 @@ int win32_proc_read(int pid, Win32Proc *out)
   return ok;
 }
 
-static HANDLE job;
-
-void win32_job_init(void)
-{
-  job = CreateJobObjectW(NULL, NULL);
-  if (job && !AssignProcessToJobObject(job, GetCurrentProcess())) {
-    CloseHandle(job);
-    job = NULL;
-  }
-}
-
-/* The pids in t-code's job (t-code among them), NULL without one. */
-static GHashTable *job_members(void)
-{
-  if (!job)
-    return NULL;
-  DWORD room = 1024;
-  JOBOBJECT_BASIC_PROCESS_ID_LIST *list = NULL;
-  for (int tries = 0; tries < 4; tries++, room *= 4) {
-    DWORD size = sizeof *list + room * sizeof(ULONG_PTR);
-    g_free(list);
-    list = g_malloc0(size);
-    if (QueryInformationJobObject(job, JobObjectBasicProcessIdList, list, size, NULL) ||
-        GetLastError() != ERROR_MORE_DATA)
-      break;
-  }
-  GHashTable *members = g_hash_table_new(g_direct_hash, g_direct_equal);
-  for (DWORD i = 0; i < list->NumberOfProcessIdsInList; i++)
-    g_hash_table_add(members, GINT_TO_POINTER((int)list->ProcessIdList[i]));
-  g_free(list);
-  return members;
-}
-
 /* A process whose parent's pid was taken by a newer process is not that one's child: it started
- * before it. t-code's own children are also those in its job whose parent is not: GLib started them
- * through its helper, which is gone. */
+ * before it. */
 GArray *win32_proc_children(int pid)
 {
   GArray *pids = g_array_new(FALSE, FALSE, sizeof(int));
@@ -222,22 +189,17 @@ GArray *win32_proc_children(int pid)
   if (!table || !win32_proc_read(pid, &parent))
     return pids;
   g_free(parent.name);
-  GHashTable *members = pid == (int)GetCurrentProcessId() ? job_members() : NULL;
   g_hash_table_iter_init(&iter, table);
   while (g_hash_table_iter_next(&iter, &key, &value)) {
     Entry *e = value;
     int child = GPOINTER_TO_INT(key);
     Win32Proc c = { 0 };
-    gboolean orphan = members && g_hash_table_contains(members, key) &&
-                      !g_hash_table_contains(members, GINT_TO_POINTER((int)e->ppid));
-    if (((int)e->ppid != pid && !orphan) || child == pid || (e->name && g_ascii_strcasecmp(e->name, "conhost") == 0))
+    if ((int)e->ppid != pid || child == pid || (e->name && g_ascii_strcasecmp(e->name, "conhost") == 0))
       continue;
     if (win32_proc_read(child, &c) && c.start >= parent.start)
       g_array_append_val(pids, child);
     g_free(c.name);
   }
-  if (members)
-    g_hash_table_unref(members);
   return pids;
 }
 
@@ -279,76 +241,6 @@ char *win32_proc_command(int pid)
   return text;
 }
 
-/* The user a process runs as (its token's SID), copied; NULL when its token cannot be read. */
-static PSID process_user(HANDLE process)
-{
-  HANDLE token;
-  PSID sid = NULL;
-
-  if (!OpenProcessToken(process, TOKEN_QUERY, &token))
-    return NULL;
-  DWORD size = 0;
-  GetTokenInformation(token, TokenUser, NULL, 0, &size);
-  TOKEN_USER *user = size ? g_malloc(size) : NULL;
-  if (user && GetTokenInformation(token, TokenUser, user, size, &size)) {
-    DWORD length = GetLengthSid(user->User.Sid);
-    sid = g_malloc(length);
-    CopySid(length, sid, user->User.Sid);
-  }
-  g_free(user);
-  CloseHandle(token);
-  return sid;
-}
-
-GArray *win32_proc_mine(void)
-{
-  GArray *pids = g_array_new(FALSE, FALSE, sizeof(int));
-  GHashTable *table = snapshot(FALSE);
-  PSID me = process_user(GetCurrentProcess());
-  DWORD session = 0;
-  GHashTableIter iter;
-  gpointer key, value;
-
-  if (!table || !me) {
-    g_free(me);
-    return pids;
-  }
-  ProcessIdToSessionId(GetCurrentProcessId(), &session);
-  g_hash_table_iter_init(&iter, table);
-  while (g_hash_table_iter_next(&iter, &key, &value)) {
-    int pid = GPOINTER_TO_INT(key);
-    Entry *e = value;
-    DWORD its = 0;
-    if (pid <= 4 || (e->name && g_ascii_strcasecmp(e->name, "conhost") == 0) ||
-        !ProcessIdToSessionId((DWORD)pid, &its) || its != session)
-      continue;
-    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
-    PSID sid = h ? process_user(h) : NULL;
-    if (sid && EqualSid(sid, me))
-      g_array_append_val(pids, pid);
-    g_free(sid);
-    if (h)
-      CloseHandle(h);
-  }
-  g_free(me);
-  return pids;
-}
-
-char *win32_proc_exe(int pid)
-{
-  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
-  wchar_t path[MAX_PATH * 4];
-  DWORD length = G_N_ELEMENTS(path);
-  char *exe = NULL;
-
-  if (!h)
-    return NULL;
-  if (QueryFullProcessImageNameW(h, 0, path, &length))
-    exe = g_utf16_to_utf8((const gunichar2 *)path, length, NULL, NULL, NULL);
-  CloseHandle(h);
-  return exe ? g_strdelimit(exe, "\\", '/') : NULL;
-}
-
 int win32_first_child(int pid)
 {
   HANDLE parent = pid > 0 ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid) : NULL;
@@ -372,48 +264,12 @@ int win32_first_child(int pid)
   return found;
 }
 
-void win32_kill_children(int pid)
-{
-  if (pid > 0)
-    kill_descendants((DWORD)pid);
-}
-
 void win32_kill_tree(int pid)
 {
   if (pid <= 0)
     return;
   kill_descendants((DWORD)pid);
   end_process((DWORD)pid);
-}
-
-static gboolean running(DWORD pid)
-{
-  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-  DWORD code = 0;
-  gboolean alive = h && GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
-  if (h)
-    CloseHandle(h);
-  return alive;
-}
-
-int win32_kill(intptr_t pid, int sig)
-{
-  DWORD id = (DWORD)(pid < 0 ? -pid : pid);
-
-  if (sig == 0) { /* is it there: ESRCH when not, as callers test */
-    if (id != 0 && (id == GetCurrentProcessId() || running(id)))
-      return 0;
-    errno = ESRCH;
-    return -1;
-  }
-  if (id == 0 || id == GetCurrentProcessId())
-    return -1;
-  if (sig == SIGCONT || sig == SIGSTOP || sig == SIGCHLD || sig == SIGUSR1 || sig == SIGUSR2)
-    return 0;
-  if (!running(id))
-    return -1;
-  win32_kill_tree((int)id);
-  return 0;
 }
 
 /* Paths ------------------------------------------------------------------------------------------ */
@@ -427,53 +283,6 @@ char *win32_slashes(char *path)
     if (*p == '\\')
       *p = '/';
   return path;
-}
-
-#undef g_file_read_link
-char *win32_read_link(const char *path, GError **error)
-{
-  if (g_strcmp0(path, "/proc/self/exe") == 0) {
-    wchar_t buf[MAX_PATH * 4];
-    DWORD n = GetModuleFileNameW(NULL, buf, G_N_ELEMENTS(buf));
-    char *exe = n > 0 && n < G_N_ELEMENTS(buf) ? g_utf16_to_utf8((const gunichar2 *)buf, n, NULL, NULL, NULL) : NULL;
-    if (!exe)
-      g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_NOENT, "cannot find the program's own path");
-    return win32_slashes(exe);
-  }
-  return win32_slashes(g_file_read_link(path, error));
-}
-
-/* dir is base or a folder inside it, both with '/' (Windows' names: letters in any case) */
-static gboolean folder_within(const char *dir, const char *base)
-{
-  size_t n = strlen(base);
-  while (n > 0 && base[n - 1] == '/')
-    n--;
-  return n > 0 && g_ascii_strncasecmp(dir, base, n) == 0 && (dir[n] == '\0' || dir[n] == '/');
-}
-
-gboolean win32_start_folder(const char *dir)
-{
-  wchar_t buf[MAX_PATH * 4];
-  gboolean found = FALSE;
-  if (!dir)
-    return FALSE;
-  char *own = g_strdup(dir);
-  win32_slashes(own);
-  UINT n = GetSystemWindowsDirectoryW(buf, G_N_ELEMENTS(buf));
-  char *windows = n > 0 && n < G_N_ELEMENTS(buf) ? g_utf16_to_utf8((const gunichar2 *)buf, n, NULL, NULL, NULL) : NULL;
-  if (windows)
-    found = folder_within(own, win32_slashes(windows));
-  char *exe = found ? NULL : win32_read_link("/proc/self/exe", NULL);
-  if (exe) {
-    char *bin = g_path_get_dirname(exe);
-    found = g_ascii_strcasecmp(own, win32_slashes(bin)) == 0;
-    g_free(bin);
-  }
-  g_free(exe);
-  g_free(windows);
-  g_free(own);
-  return found;
 }
 
 /* GLib's directories live for good and are asked for often: each gets one copy with '/'. */
@@ -496,136 +305,21 @@ const char *win32_dir_slashes(const char *dir)
   return copy;
 }
 
-/* POSIX calls ------------------------------------------------------------------------------------ */
-
-#undef sigaction
-#undef flock
-#undef pwrite
-#undef dprintf
-#undef fcntl
-#undef realpath
-
-#include <errno.h>
-#include <glib/gstdio.h>
-#include <io.h>
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-
-/* signal() under sigaction's names: the flags are left out (a handler stays set, as SA_NODEFER
- * leaves it on Windows anyway). */
-int win32_sigaction(int sig, const struct sigaction *act, struct sigaction *old)
+#undef g_file_read_link
+char *win32_read_link(const char *path, GError **error)
 {
-  void (*previous)(int) = act ? signal(sig, act->sa_handler) : signal(sig, SIG_DFL);
-
-  if (!act) /* only asked: put it back */
-    signal(sig, previous);
-  if (previous == SIG_ERR)
-    return -1;
-  if (old) {
-    old->sa_handler = previous;
-    old->sa_mask = 0;
-    old->sa_flags = 0;
+  if (g_strcmp0(path, "/proc/self/exe") == 0) {
+    wchar_t buf[MAX_PATH * 4];
+    DWORD n = GetModuleFileNameW(NULL, buf, G_N_ELEMENTS(buf));
+    char *exe = n > 0 && n < G_N_ELEMENTS(buf) ? g_utf16_to_utf8((const gunichar2 *)buf, n, NULL, NULL, NULL) : NULL;
+    if (!exe)
+      g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_NOENT, "cannot find the program's own path");
+    return win32_slashes(exe);
   }
-  return 0;
+  return win32_slashes(g_file_read_link(path, error));
 }
 
-int win32_flock(int fd, int op)
-{
-  HANDLE h = (HANDLE)_get_osfhandle(fd);
-  OVERLAPPED at = { 0 };
-
-  if (h == INVALID_HANDLE_VALUE)
-    return -1;
-  if (op & LOCK_UN)
-    return UnlockFileEx(h, 0, MAXDWORD, MAXDWORD, &at) ? 0 : -1;
-  DWORD flags = (op & LOCK_EX ? LOCKFILE_EXCLUSIVE_LOCK : 0) | (op & LOCK_NB ? LOCKFILE_FAIL_IMMEDIATELY : 0);
-  return LockFileEx(h, flags, 0, MAXDWORD, MAXDWORD, &at) ? 0 : -1;
-}
-
-/* Writes at offset and leaves the file's position where it was. */
-long long win32_pwrite(int fd, const void *buf, size_t n, long long offset)
-{
-  long long here = _lseeki64(fd, 0, SEEK_CUR);
-
-  if (here < 0 || _lseeki64(fd, offset, SEEK_SET) < 0)
-    return -1;
-  int done = _write(fd, buf, (unsigned)n);
-  _lseeki64(fd, here, SEEK_SET);
-  return done;
-}
-
-int win32_dprintf(int fd, const char *format, ...)
-{
-  va_list args;
-
-  va_start(args, format);
-  char *text = g_strdup_vprintf(format, args);
-  va_end(args);
-  int n = _write(fd, text, (unsigned)strlen(text));
-  g_free(text);
-  return n;
-}
-
-int win32_fcntl(int fd, int cmd, ...)
-{
-  if (cmd == F_DUPFD_CLOEXEC)
-    return _dup(fd);
-  return cmd == F_GETFD || cmd == F_SETFD || cmd == F_GETFL || cmd == F_SETFL ? 0 : -1;
-}
-
-/* The absolute path of a file that exists, its 8.3 short names spelled out, with / between its parts like
- * the rest of t-code's paths. */
-char *win32_realpath(const char *path, char *resolved)
-{
-  wchar_t *wide = g_utf8_to_utf16(path, -1, NULL, NULL, NULL);
-  wchar_t full[MAX_PATH * 4];
-  DWORD n = wide ? GetFullPathNameW(wide, G_N_ELEMENTS(full), full, NULL) : 0;
-
-  g_free(wide);
-  if (n == 0 || n >= G_N_ELEMENTS(full) || GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) {
-    errno = ENOENT;
-    return NULL;
-  }
-  /* 8.3 names (C:/Users/UFUKDE~1) spelled out, as realpath gives a file's one name */
-  n = GetLongPathNameW(full, full, G_N_ELEMENTS(full));
-  if (n == 0 || n >= G_N_ELEMENTS(full)) {
-    errno = ENOENT;
-    return NULL;
-  }
-  char *utf8 = g_utf16_to_utf8(full, -1, NULL, NULL, NULL);
-  if (!utf8)
-    return NULL;
-  for (char *p = utf8; *p; p++)
-    if (*p == '\\')
-      *p = '/';
-  if (resolved) {
-    g_strlcpy(resolved, utf8, MAX_PATH);
-    g_free(utf8);
-    return resolved;
-  }
-  char *out = strdup(utf8); /* freed with free(), as realpath's is */
-  g_free(utf8);
-  return out;
-}
-
-char *win32_long_path(const char *path)
-{
-  char *real = win32_realpath(path, NULL), *out = g_strdup(real ? real : path);
-
-  free(real);
-  return out;
-}
-
-/* Programs and scripts ------------------------------------------------------------------------------ */
-
-static char *first_existing(const char *const *paths)
-{
-  for (int i = 0; paths[i]; i++)
-    if (g_file_test(paths[i], G_FILE_TEST_IS_EXECUTABLE))
-      return g_strdup(paths[i]);
-  return NULL;
-}
+/* Programs --------------------------------------------------------------------------------------- */
 
 /* A Path value of the registry's (REG_EXPAND_SZ: expanded), or NULL. */
 static char *registry_path(HKEY root, const wchar_t *key)
@@ -643,26 +337,8 @@ static char *registry_path(HKEY root, const wchar_t *key)
   return path;
 }
 
-/* An installer's folder as the registry gives it (its key's default value), with sub after it. */
-static char *registry_folder(const wchar_t *key, const char *sub)
-{
-  wchar_t value[MAX_PATH];
-  DWORD size = sizeof value;
-
-  if (RegGetValueW(HKEY_LOCAL_MACHINE, key, NULL, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, NULL, value, &size) !=
-      ERROR_SUCCESS)
-    return NULL;
-  char *dir = g_utf16_to_utf8(value, -1, NULL, NULL, NULL);
-  char *folder = dir ? g_build_filename(dir, sub, NULL) : NULL;
-  g_free(dir);
-  return folder;
-}
-
-/* Not on t-code's PATH, a program may still be installed:
- * - in a folder put on PATH after t-code's environment was made (Explorer, which starts it, keeps the one
- *   of when the user logged in): the registry has the Path as it is now;
- * - where an installer leaves it off PATH unless asked: LLVM's clangd (its installer's default), MSYS2's
- *   clang tools. */
+/* A program put on PATH after this one's environment was made (Explorer, which starts it, keeps the one of when
+ * the user logged in): the registry has the Path as it is now. */
 static char *find_installed(const char *name)
 {
   char *now = NULL, *user = registry_path(HKEY_CURRENT_USER, L"Environment");
@@ -688,58 +364,26 @@ static char *find_installed(const char *name)
   g_free(now);
   g_free(user);
   g_free(machine);
-  if (found)
-    return found;
-
-  const char *program_files = g_getenv("ProgramFiles"), *program_files_x86 = g_getenv("ProgramFiles(x86)");
-  char *folders[] = {
-    registry_folder(L"SOFTWARE\\LLVM\\LLVM", "bin"),
-    program_files ? g_build_filename(program_files, "LLVM", "bin", NULL) : NULL,
-    program_files_x86 ? g_build_filename(program_files_x86, "LLVM", "bin", NULL) : NULL,
-    g_strdup("C:/msys64/ucrt64/bin"),
-    g_strdup("C:/msys64/clang64/bin"),
-  };
-  char *file = g_str_has_suffix(name, ".exe") ? g_strdup(name) : g_strconcat(name, ".exe", NULL);
-  for (size_t i = 0; i < G_N_ELEMENTS(folders); i++) {
-    char *candidate = folders[i] ? g_build_filename(folders[i], file, NULL) : NULL;
-    if (!found && candidate && g_file_test(candidate, G_FILE_TEST_IS_EXECUTABLE))
-      found = g_steal_pointer(&candidate);
-    g_free(candidate);
-    g_free(folders[i]);
-  }
-  g_free(file);
   return found;
 }
 
 char *win32_find_program(const char *name)
 {
-  static const char *const sh[] = { "C:/msys64/usr/bin/sh.exe", "C:/Program Files/Git/usr/bin/sh.exe",
-                                    "C:/Program Files/Git/bin/sh.exe", NULL };
-  static const char *const bash[] = { "C:/msys64/usr/bin/bash.exe", "C:/Program Files/Git/bin/bash.exe",
-                                      "C:/Program Files/Git/usr/bin/bash.exe", NULL };
-  static const char *const perl[] = { "C:/msys64/usr/bin/perl.exe", "C:/Program Files/Git/usr/bin/perl.exe", NULL };
-  char *found;
+  char *found = g_find_program_in_path(name);
 
-  if (g_str_equal(name, "python3") || g_str_equal(name, "python")) {
-    if ((found = g_find_program_in_path("py")))
-      return found;
-    found = g_find_program_in_path("python");
-    if (found && strstr(found, "/WindowsApps/")) /* opens the Store when Python is not installed */
+  if (!found) { /* where Claude Code's own installer puts it */
+    char *file = g_strconcat(name, ".exe", NULL);
+    found = g_build_filename(g_get_home_dir(), ".local", "bin", file, NULL);
+    if (!g_file_test(found, G_FILE_TEST_IS_REGULAR))
       g_clear_pointer(&found, g_free);
-    return found;
+    g_free(file);
   }
-  if ((found = g_find_program_in_path(name)))
-    return found;
-  if (g_str_equal(name, "sh"))
-    return first_existing(sh);
-  if (g_str_equal(name, "bash"))
-    return first_existing(bash);
-  if (g_str_equal(name, "perl"))
-    return first_existing(perl);
-  return find_installed(name);
+  return found ? found : win32_slashes(find_installed(name));
 }
 
-/* The output of a command line answer (--version) goes to the console t-code was started from, unless
+/* The console and GTK ---------------------------------------------------------------------------- */
+
+/* The output of a command line answer (--version) goes to the console the program was started from, unless
  * it is redirected already. */
 static void use_parent_console(void)
 {
@@ -762,10 +406,7 @@ typedef HRESULT(WINAPI *AllocConsoleWithOptionsFunc)(AllocOptions *options, int 
 void win32_console_init(int argc, char **argv)
 {
   for (int i = 1; i < argc; i++)
-    if (g_str_equal(argv[i], "--version") || g_str_equal(argv[i], "-v") || g_str_has_prefix(argv[i], "--help") ||
-        g_str_equal(argv[i], "-h") || g_str_equal(argv[i], "-?") || g_str_equal(argv[i], "--send") ||
-        g_str_equal(argv[i], "--find-program") || g_str_equal(argv[i], "--cargo-program") ||
-        g_str_equal(argv[i], "--test-helper")) {
+    if (g_str_equal(argv[i], "--version") || g_str_has_prefix(argv[i], "--help")) {
       use_parent_console();
       return;
     }
@@ -783,122 +424,6 @@ void win32_console_init(int argc, char **argv)
     if (window)
       ShowWindow(window, SW_HIDE);
   }
-}
-
-/* PATH gets the folder of the first of programs that exists, at its end, or first of all. */
-static void path_add_folder_of(const char *const *programs, gboolean first)
-{
-  char *program = first_existing(programs);
-
-  if (program) {
-    char *dir = g_path_get_dirname(program);
-    const char *path = g_getenv("PATH");
-    char *longer = !path || !*path ? g_strdup(dir)
-                   : first         ? g_strconcat(dir, ";", path, NULL)
-                                   : g_strconcat(path, ";", dir, NULL);
-    g_setenv("PATH", longer, TRUE);
-    g_free(longer);
-    g_free(dir);
-    g_free(program);
-  }
-}
-
-/* Whether program is one of MSYS2's own (msys-2.0.dll beside it), whose paths are /c/... */
-static gboolean is_msys(const char *program)
-{
-  char *dir = g_path_get_dirname(program), *dll = g_build_filename(dir, "msys-2.0.dll", NULL);
-  gboolean msys = g_file_test(dll, G_FILE_TEST_EXISTS);
-
-  g_free(dll);
-  g_free(dir);
-  return msys;
-}
-
-void win32_path_add_unix_tools(void)
-{
-  /* a Windows git first: MSYS2's usr/bin has a git of its own, whose paths (/c/...) Windows
-   * programs, t-code too, cannot use */
-  static const char *const git[] = { "C:/Program Files/Git/cmd/git.exe", "C:/msys64/ucrt64/bin/git.exe",
-                                     "C:/msys64/mingw64/bin/git.exe", "C:/msys64/clang64/bin/git.exe", NULL };
-  static const char *const sh[] = { "C:/msys64/usr/bin/sh.exe", "C:/Program Files/Git/usr/bin/sh.exe", NULL };
-  static const char *const gcc[] = { "C:/msys64/ucrt64/bin/gcc.exe", "C:/msys64/clang64/bin/clang.exe", NULL };
-  char *found_git = g_find_program_in_path("git");
-  char *found_sh = g_find_program_in_path("sh");
-
-  if (!found_git)
-    path_add_folder_of(git, FALSE);
-  else if (is_msys(found_git)) /* MSYS2's usr/bin before Git for Windows' folder, which has git and little else */
-    path_add_folder_of((const char *const[]){ git[0], NULL }, TRUE);
-  /* looked up now: git's folder may have brought it. Before usr/bin, whose gcc makes MSYS programs */
-  char *found_gcc = g_find_program_in_path("gcc");
-  if (!found_gcc)
-    path_add_folder_of(gcc, FALSE);
-  g_free(found_gcc);
-  if (!found_sh)
-    path_add_folder_of(sh, FALSE);
-  g_free(found_git);
-  g_free(found_sh);
-}
-
-/* The "#!" line, without "#!" and the line break; NULL when there is none. */
-static char *shebang(const char *path)
-{
-  FILE *f = g_fopen(path, "rb");
-  char line[512];
-
-  if (!f)
-    return NULL;
-  gboolean ok = fgets(line, sizeof line, f) && line[0] == '#' && line[1] == '!';
-  fclose(f);
-  return ok ? g_strstrip(g_strdup(line + 2)) : NULL;
-}
-
-gboolean win32_is_script(const char *path)
-{
-  char *line = shebang(path);
-  gboolean script = line != NULL;
-
-  g_free(line);
-  return script;
-}
-
-char **win32_script_argv(const char *path)
-{
-  char *line = shebang(path);
-  char **words = line ? g_strsplit_set(line, " \t", -1) : NULL;
-  GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
-  int i = 0;
-
-  g_free(line);
-  while (words && words[i] && !*words[i])
-    i++;
-  if (!words || !words[i])
-    goto fail;
-  char *name = g_path_get_basename(words[i++]);
-  if (g_str_equal(name, "env")) { /* #!/usr/bin/env [-S] program args */
-    g_free(name);
-    while (words[i] && (!*words[i] || g_str_equal(words[i], "-S")))
-      i++;
-    if (!words[i])
-      goto fail;
-    name = g_strdup(words[i++]);
-  }
-  char *program = win32_find_program(name);
-  g_free(name);
-  if (!program)
-    goto fail;
-  g_ptr_array_add(argv, program);
-  for (; words[i]; i++)
-    if (*words[i])
-      g_ptr_array_add(argv, g_strdup(words[i]));
-  g_ptr_array_add(argv, NULL);
-  g_strfreev(words);
-  return (char **)g_ptr_array_free(argv, FALSE);
-
-fail:
-  g_strfreev(words);
-  g_ptr_array_unref(argv);
-  return NULL;
 }
 
 /* What GTK and GLib read as they start (win32.h), each unless the user set it; whether win32_gtk_env_init

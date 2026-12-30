@@ -29,7 +29,6 @@ struct AccessWindow {
   App *app;
   AccessLog *log;
   Store *store;
-  gboolean watched;
   GtkWidget *window, *summary, *search, *detail, *foot, *save, *back, *list, *empty;
   GListStore *rows;
   GtkFilter *filter;
@@ -110,9 +109,9 @@ static void update_texts(AccessWindow *w)
         store_problem(w->store) ? "This session is not being saved: "
         : key                   ? "Saved encrypted; only your passphrase opens it."
                                 : "Kept only while this window is open.",
-        store_problem(w->store) ? store_problem(w->store)
-        : w->watched ? " Programs and connections are looked at four times a second: a very short one can be missed."
-                     : " Only what Claude Code reports itself is shown here.");
+        store_problem(w->store)
+            ? store_problem(w->store)
+            : " Programs and connections are looked at four times a second: a very short one can be missed.");
   gtk_label_set_text(GTK_LABEL(w->foot), text);
   g_free(text);
   gboolean shown = g_list_model_get_n_items(G_LIST_MODEL(w->selection)) > 0;
@@ -523,7 +522,7 @@ static GtkWidget *make_foot(AccessWindow *w)
   return foot;
 }
 
-AccessWindow *access_window_new(App *app, AccessLog *log, Store *store, gboolean watched)
+AccessWindow *access_window_new(App *app, AccessLog *log, Store *store)
 {
   AccessWindow *w = g_new0(AccessWindow, 1);
   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0), *panes = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
@@ -533,7 +532,6 @@ AccessWindow *access_window_new(App *app, AccessLog *log, Store *store, gboolean
   w->app = app;
   w->log = log;
   w->store = store;
-  w->watched = watched;
   w->window = gtk_window_new();
   gtk_window_set_title(GTK_WINDOW(w->window), "Access");
   gtk_window_set_default_size(GTK_WINDOW(w->window), 940, 600);

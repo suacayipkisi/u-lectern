@@ -1,8 +1,8 @@
 /*
- * The part of VTE's API t-code uses, for Windows, where there is no VTE. VteTerminal draws libvterm's
+ * The part of VTE's API the program uses, for Windows, where there is no VTE. VteTerminal draws libvterm's
  * screen and runs its program in a pseudo console (ConPTY), so editors and pagers work in it. There
  * is no pseudo terminal device to hand to another program (the VtePty calls). Only built on Windows:
- * app.h includes <vte/vte.h> elsewhere.
+ * ui/terminal.c includes <vte/vte.h> elsewhere.
  */
 #pragma once
 

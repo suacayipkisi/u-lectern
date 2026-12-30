@@ -5,6 +5,11 @@
 #include "preview/preview.h"
 #include "ui/palette.h"
 
+#ifdef G_OS_WIN32
+#include "platform/win32-gpu.h"
+#include "platform/win32-snap.h"
+#endif
+
 #include <glib/gstdio.h>
 #include <pango/pangocairo.h>
 #include <unistd.h>
@@ -116,6 +121,10 @@ void style_init(App *app)
   add_font();
   palette_init(app->settings.color_theme);
   palette_add_css(css);
+#ifdef G_OS_WIN32
+  win32_gpu_look(gdk_display_get_default());
+  win32_snap_init();
+#endif
 }
 
 void style_set_theme(App *app, const char *id)

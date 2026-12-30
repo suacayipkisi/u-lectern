@@ -1,5 +1,5 @@
 /*
- * GLib's sockets kept from the programs t-code starts (see win32.h). A file of its own: win32.c is also
+ * GLib's sockets kept from the programs the program starts (see win32.h). A file of its own: win32.c is also
  * linked into tests without GIO.
  */
 #include <gio/gio.h>

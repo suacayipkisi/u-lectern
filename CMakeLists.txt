@@ -71,6 +71,9 @@ endif()
 
 # test(NAME source...): tests/test_NAME.c with the sources it needs.
 function(test name)
+  if(WIN32)
+    list(APPEND ARGN platform/win32.c)
+  endif()
   list(TRANSFORM ARGN PREPEND src/)
   add_executable(test-${name} tests/test_${name}.c ${ARGN})
   target_link_libraries(test-${name} PRIVATE common)
@@ -84,7 +87,8 @@ if(BUILD_TESTING)
   test(session session/history.c session/events.c)
   add_dependencies(test-session ulaude-hook)
   if(NOT WIN32)
-    test(access access/access.c access/rules.c access/store.c access/vault.c access/watch.c)
+    test(access access/access.c access/rules.c access/store.c access/vault.c access/watch.c access/procs.c
+         access/procs_address.c)
   endif()
 endif()
 

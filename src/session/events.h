@@ -21,6 +21,8 @@ const char *events_path(Events *events);
 /* The settings that add the hooks to a session (claude --settings): hook is ulaude-hook's path; user, the
  * JSON or the file the user gave --settings themselves (or NULL), whose settings are kept. */
 char *events_settings(const char *hook, const char *user);
+/* The same written to a file beside the socket; its path (g_free), NULL when it cannot be written. */
+char *events_settings_file(Events *events, const char *hook, const char *user);
 
 /* A string field, or "" when it is missing or something else. */
 const char *event_string(JsonObject *event, const char *field);

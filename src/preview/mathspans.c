@@ -1,11 +1,17 @@
 /* See mathspans.h. */
-#define _GNU_SOURCE /* strchrnul */
 #include "preview/mathspans.h"
 
 #include <glib.h>
 #include <string.h>
 
 #define WORD_JOINER "\u2060" /* md4c wants no letter or digit right beside a dollar sign */
+
+static const char *line_end(const char *at)
+{
+  const char *end = strchr(at, '\n');
+
+  return end ? end : at + strlen(at);
+}
 
 /* Whether a paragraph ends at the line break at at: a blank line follows (quote marks do not count). */
 static gboolean paragraph_ends(const char *at)
@@ -157,7 +163,7 @@ char *preview_mathspans(const char *text)
     if (line_start) {
       char mark;
       int length;
-      const char *end = strchrnul(at, '\n'), *first = at;
+      const char *end = line_end(at), *first = at;
       gboolean is_fence = fence_at(at, &mark, &length);
       line_start = FALSE;
       while (*first == ' ')

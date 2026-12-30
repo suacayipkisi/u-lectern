@@ -7,8 +7,7 @@
 
 typedef struct AccessWindow AccessWindow;
 
-/* watched: whether programs and connections are looked at from outside as well. */
-AccessWindow *access_window_new(App *app, AccessLog *log, Store *store, gboolean watched);
+AccessWindow *access_window_new(App *app, AccessLog *log, Store *store);
 void access_window_free(AccessWindow *window);
 void access_window_present(AccessWindow *window);
 /* An entry came or changed (NULL: another session). */

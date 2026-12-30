@@ -87,7 +87,7 @@ static void test_settings(void)
 
   g_assert_cmpstr(json_object_get_string_member(settings, "model"), ==, "opus");
   g_assert_cmpuint(json_array_get_length(json_object_get_array_member(hooks, "Stop")), ==, 2);
-  g_assert_nonnull(strstr(text, "'/opt/a b/ulaude-hook'"));
+  g_assert_nonnull(strstr(text, "\"/opt/a b/ulaude-hook\""));
   g_free(text);
   text = events_settings("/hook", NULL);
   hooks = json_object_get_object_member(parse(parser, text), "hooks");
@@ -115,8 +115,8 @@ static void test_hook(void)
   g_assert_no_error(error);
   g_setenv("ULAUDE_SOCKET", events_path(events), TRUE);
   for (gsize i = 0; i < G_N_ELEMENTS(inputs); i++) {
-    GSubprocess *hook = g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error,
-                                         ULAUDE_HOOK, NULL);
+    GSubprocess *hook =
+        g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error, ULAUDE_HOOK, NULL);
     g_assert_no_error(error);
     g_subprocess_communicate_utf8_async(hook, inputs[i], NULL, NULL, NULL);
     gint64 end = g_get_monotonic_time() + 2 * G_USEC_PER_SEC;

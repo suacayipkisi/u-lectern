@@ -44,12 +44,8 @@ typedef struct {
 /* ulaude-hook: beside the program (as built, and on Windows), else in PATH or libexec. */
 static char *find_hook(void)
 {
-#ifdef G_OS_WIN32
-  char *dir = g_win32_get_package_installation_directory_of_module(NULL);
-#else
   char *self = g_file_read_link("/proc/self/exe", NULL), *dir = self ? g_path_get_dirname(self) : g_strdup(".");
   g_free(self);
-#endif
   static const char *const places[] = { HOOK_NAME, "bin/" HOOK_NAME, "../libexec/ulaude/" HOOK_NAME };
   char *found = NULL;
 
@@ -63,6 +59,15 @@ static char *find_hook(void)
   return found ? found : g_find_program_in_path(HOOK_NAME);
 }
 
+static char *find_claude(void)
+{
+#ifdef G_OS_WIN32
+  return win32_find_program("claude");
+#else
+  return g_find_program_in_path("claude");
+#endif
+}
+
 static void show_bar(Window *w, const char *text)
 {
   gtk_label_set_text(GTK_LABEL(w->bar_text), text);
@@ -73,7 +78,7 @@ static void show_bar(Window *w, const char *text)
 static void run_claude(Window *w)
 {
   GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
-  char *claude = g_find_program_in_path("claude"), *hook = find_hook();
+  char *claude = find_claude(), *hook = find_hook();
   const char *own = NULL;
   gboolean ask_math = w->app.settings.ask_math;
 
@@ -92,22 +97,23 @@ static void run_claude(Window *w)
     else if (g_str_has_prefix(w->args[i], "--settings="))
       own = w->args[i] + strlen("--settings=");
   }
-  if (hook) { /* first: an argument that takes a list would swallow it at the end */
+  char *settings = hook ? events_settings_file(w->events, hook, own) : NULL;
+  if (settings) { /* first: an argument that takes a list would swallow it at the end */
     g_ptr_array_add(argv, g_strdup("--settings"));
-    g_ptr_array_add(argv, events_settings(hook, own));
+    g_ptr_array_add(argv, settings);
   }
   if (ask_math) {
     g_ptr_array_add(argv, g_strdup("--append-system-prompt"));
     g_ptr_array_add(argv, g_strdup(MATH_PROMPT));
   }
   for (int i = 0; w->args[i]; i++) {
-    if (hook && strcmp(w->args[i], "--settings") == 0 && w->args[i + 1])
+    if (settings && strcmp(w->args[i], "--settings") == 0 && w->args[i + 1])
       i++;
-    else if (!hook || !g_str_has_prefix(w->args[i], "--settings="))
+    else if (!settings || !g_str_has_prefix(w->args[i], "--settings="))
       g_ptr_array_add(argv, g_strdup(w->args[i]));
   }
   g_ptr_array_add(argv, NULL);
-  if (!hook)
+  if (!settings)
     show_bar(w, "ulaude-hook was not found: the answers and the access list stay empty.");
   terminal_run(w->terminal, w->folder, (char **)argv->pdata, events_path(w->events));
   g_ptr_array_unref(argv);
@@ -132,8 +138,7 @@ static void on_started(int pid, gpointer data)
   Window *w = data;
 
   g_clear_pointer(&w->watch, watch_free);
-  if (watch_available())
-    w->watch = watch_new(w->log, pid);
+  w->watch = watch_new(w->log, pid);
   g_clear_handle_id(&w->hint_id, g_source_remove);
   w->hint_id = g_timeout_add_seconds(20, no_events, w);
   gtk_widget_grab_focus(w->terminal_widget);
@@ -423,7 +428,7 @@ void window_new(GtkApplication *application, const char *folder, char **args)
 
   w->log = access_log_new(folder, on_access, w);
   w->store = store_new();
-  w->access = access_window_new(&w->app, w->log, w->store, watch_available());
+  w->access = access_window_new(&w->app, w->log, w->store);
   gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
   g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), w);
   gtk_widget_add_controller(GTK_WIDGET(w->app.window), keys);

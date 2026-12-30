@@ -116,11 +116,6 @@ static void test_watch(void)
   GPid pid;
   guint found = 0;
 
-  if (!watch_available()) {
-    g_test_skip("no /proc");
-    access_log_free(log);
-    return;
-  }
   g_assert_true(g_spawn_async(NULL, argv, NULL, G_SPAWN_DO_NOT_REAP_CHILD, NULL, NULL, &pid, NULL));
   Watch *watch = watch_new(log, pid);
   gint64 end = g_get_monotonic_time() + 5 * G_USEC_PER_SEC;

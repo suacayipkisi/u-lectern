@@ -3,9 +3,9 @@
 import json, subprocess, sys, time, os
 
 args = sys.argv[1:]
-settings = json.loads(args[args.index("--settings") + 1])
+settings = json.load(open(args[args.index("--settings") + 1], encoding="utf-8"))
 SESSION = "11111111-2222-3333-4444-555555555555"
-print("fake claude", [a for a in args if not a.startswith("{")], flush=True)
+print("fake claude", args, flush=True)
 
 
 def send(event, **fields):

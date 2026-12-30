@@ -17,8 +17,20 @@ typedef struct {
   char **args;
 } Options;
 
+#ifdef __linux__
+static gboolean own_gdk_debug; /* set below, not by the user */
+#endif
+
 static void on_activate(GtkApplication *application, Options *options)
 {
+  /* GTK has read them: not for what runs in the terminal */
+#ifdef __linux__
+  if (own_gdk_debug)
+    g_unsetenv("GDK_DEBUG");
+#endif
+#ifdef G_OS_WIN32
+  win32_gtk_env_restore();
+#endif
   if (options->view)
     window_new_viewer(application, options->view);
   else
@@ -34,10 +46,16 @@ int main(int argc, char **argv)
 #ifdef __linux__
   /* no other program of this user reads this one's memory (the log's key, the passphrase while it is typed) */
   prctl(PR_SET_DUMPABLE, 0);
-#endif
   /* portals look into the calling process, which the line above forbids; nothing here needs one */
-  if (!g_getenv("GDK_DEBUG"))
+  if ((own_gdk_debug = !g_getenv("GDK_DEBUG")))
     g_setenv("GDK_DEBUG", "no-portals", TRUE);
+#endif
+#ifdef G_OS_WIN32
+  win32_console_init(argc, argv);
+  argv = g_win32_get_command_line(); /* UTF-8, unlike main's */
+  argc = (int)g_strv_length(argv);
+  win32_gtk_env_init();
+#endif
   setlocale(LC_ALL, "");
   if (argc == 2 && strcmp(argv[1], "--version") == 0) {
     g_print("ulaude %s\n", ULAUDE_VERSION);

@@ -12,7 +12,7 @@
 struct Events {
   GSocketService *service;
   GCancellable *cancel;
-  char *dir, *path;
+  char *dir, *path, *settings;
   EventFunc func;
   gpointer data;
 };
@@ -167,6 +167,9 @@ void events_free(Events *events)
   }
   if (events->path)
     g_unlink(events->path);
+  if (events->settings)
+    g_unlink(events->settings);
+  g_free(events->settings);
   if (events->dir)
     g_rmdir(events->dir);
   g_free(events->path);
@@ -221,18 +224,14 @@ char *events_settings(const char *hook, const char *user)
 {
   JsonObject *settings = user_settings(user), *hooks = object_member(settings, "hooks");
   JsonNode *root = json_node_new(JSON_NODE_OBJECT);
-#ifdef G_OS_WIN32
-  char *command = g_strdup_printf("\"%s\"", hook);
-#else
-  char *command = g_shell_quote(hook);
-#endif
   char *text;
 
   for (gsize i = 0; i < G_N_ELEMENTS(names); i++) {
     JsonObject *run = json_object_new(), *entry = json_object_new();
     JsonArray *runs = json_array_new();
     json_object_set_string_member(run, "type", "command");
-    json_object_set_string_member(run, "command", command);
+    json_object_set_string_member(run, "command", hook);
+    json_object_set_array_member(run, "args", json_array_new()); /* run as it is, by no shell */
     json_object_set_int_member(run, "timeout", 5);
     json_array_add_object_element(runs, run);
     json_object_set_array_member(entry, "hooks", runs);
@@ -241,6 +240,16 @@ char *events_settings(const char *hook, const char *user)
   json_node_take_object(root, settings);
   text = json_to_string(root, FALSE);
   json_node_unref(root);
-  g_free(command);
   return text;
+}
+
+char *events_settings_file(Events *events, const char *hook, const char *user)
+{
+  char *text = events_settings(hook, user);
+
+  if (!events->settings)
+    events->settings = g_build_filename(events->dir, "settings.json", NULL);
+  gboolean ok = g_file_set_contents_full(events->settings, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL);
+  g_free(text);
+  return ok ? g_strdup(events->settings) : NULL;
 }

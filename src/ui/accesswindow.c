@@ -553,7 +553,7 @@ AccessWindow *access_window_new(App *app, AccessLog *log, Store *store, gboolean
   g_signal_connect_swapped(w->selection, "notify::selected-item", G_CALLBACK(show_detail), w);
   w->list = gtk_column_view_new(GTK_SELECTION_MODEL(w->selection));
   add_column(w, "Time", COLUMN_TIME, 90, FALSE);
-  add_column(w, "Action", COLUMN_TOOL, 100, FALSE);
+  add_column(w, "Action", COLUMN_TOOL, 120, FALSE);
   add_column(w, "What", COLUMN_WHAT, 0, TRUE);
   add_column(w, "Allowed by", COLUMN_ACCESS, 130, FALSE);
   add_column(w, "Marked", COLUMN_MARK, 190, FALSE);

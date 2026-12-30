@@ -13,5 +13,6 @@ typedef struct App {
     char *color_theme;    /* ui/palette.c's id */
     double font_scale;    /* the terminal's text size */
     double preview_scale; /* the answers' text size */
+    gboolean ask_math;    /* tell Claude that math is drawn (MATH_PROMPT in ui/window.c) */
   } settings;
 } App;

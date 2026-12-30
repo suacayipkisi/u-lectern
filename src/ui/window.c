@@ -20,6 +20,9 @@
 #define HOOK_NAME "ulaude-hook"
 #endif
 
+/* The only words ulaude itself ever sends to Claude; short, as every request carries them. */
+#define MATH_PROMPT "Math is rendered: write it as $...$ or $$...$$, not in code."
+
 typedef struct {
   App app;
   char *folder;
@@ -72,6 +75,7 @@ static void run_claude(Window *w)
   GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
   char *claude = g_find_program_in_path("claude"), *hook = find_hook();
   const char *own = NULL;
+  gboolean ask_math = w->app.settings.ask_math;
 
   show_bar(w, NULL);
   if (!claude) {
@@ -82,6 +86,7 @@ static void run_claude(Window *w)
   }
   g_ptr_array_add(argv, claude);
   for (int i = 0; w->args[i]; i++) {
+    ask_math &= !g_str_has_prefix(w->args[i], "--append-system-prompt"); /* it takes one: the user's */
     if (strcmp(w->args[i], "--settings") == 0 && w->args[i + 1])
       own = w->args[++i];
     else if (g_str_has_prefix(w->args[i], "--settings="))
@@ -90,6 +95,10 @@ static void run_claude(Window *w)
   if (hook) { /* first: an argument that takes a list would swallow it at the end */
     g_ptr_array_add(argv, g_strdup("--settings"));
     g_ptr_array_add(argv, events_settings(hook, own));
+  }
+  if (ask_math) {
+    g_ptr_array_add(argv, g_strdup("--append-system-prompt"));
+    g_ptr_array_add(argv, g_strdup(MATH_PROMPT));
   }
   for (int i = 0; w->args[i]; i++) {
     if (hook && strcmp(w->args[i], "--settings") == 0 && w->args[i + 1])

@@ -96,7 +96,12 @@ static void on_new_process(Watch *w, int pid, const Process *process)
   char *command = command_of(pid);
   if (command && *command && !strstr(command, "ulaude-hook")) {
     AccessFlags flags = rules_command(access_log_rules(w->log), command);
-    tell(w, ACCESS_PROCESS, process->name, command, flags | (w->looks > START_LOOKS ? FLAG_UNREPORTED : 0));
+    /* started through /proc/self/exe: its own first argument says more than "exe" */
+    char *first = g_strndup(command, strcspn(command, " ")), *name = g_path_get_basename(first);
+    tell(w, ACCESS_PROCESS, strcmp(process->name, "exe") == 0 ? name : process->name, command,
+         flags | (w->looks > START_LOOKS ? FLAG_UNREPORTED : 0));
+    g_free(name);
+    g_free(first);
   }
   g_free(command);
 }

@@ -38,6 +38,8 @@ void settings_load(App *app)
   app->settings.font = g_key_file_get_string(file, GROUP, "font", NULL);
   app->settings.font_scale = load_scale(file, "font-scale");
   app->settings.preview_scale = load_scale(file, "answers-scale");
+  app->settings.ask_math =
+      !g_key_file_has_key(file, GROUP, "ask-math", NULL) || g_key_file_get_boolean(file, GROUP, "ask-math", NULL);
   g_free(theme);
   g_free(path);
   g_key_file_free(file);
@@ -55,6 +57,7 @@ void settings_save(App *app)
     g_key_file_set_string(file, GROUP, "font", app->settings.font);
   g_key_file_set_double(file, GROUP, "font-scale", app->settings.font_scale);
   g_key_file_set_double(file, GROUP, "answers-scale", app->settings.preview_scale);
+  g_key_file_set_boolean(file, GROUP, "ask-math", app->settings.ask_math);
   g_mkdir_with_parents(dir, 0700);
   if (!g_key_file_save_to_file(file, path, &error)) {
     g_warning("The settings were not saved: %s", error->message);
@@ -89,6 +92,12 @@ static void on_font(GtkFontDialogButton *button, GParamSpec *spec G_GNUC_UNUSED,
     return;
   g_free(popover->app->settings.font);
   popover->app->settings.font = pango_font_description_to_string(font);
+  apply(popover);
+}
+
+static void on_math(GtkSwitch *button, GParamSpec *spec G_GNUC_UNUSED, Popover *popover)
+{
+  popover->app->settings.ask_math = gtk_switch_get_active(button);
   apply(popover);
 }
 
@@ -135,10 +144,19 @@ GtkWidget *settings_popover(App *app, SettingsFunc changed, gpointer data)
   gtk_grid_set_column_spacing(GTK_GRID(grid), 24);
   add_row(GTK_GRID(grid), 0, "Color theme", theme);
   add_row(GTK_GRID(grid), 1, "Terminal and code font", font);
+  GtkWidget *math = gtk_switch_new();
+  gtk_switch_set_active(GTK_SWITCH(math), app->settings.ask_math);
+  gtk_widget_set_halign(math, GTK_ALIGN_END);
+  gtk_widget_set_valign(math, GTK_ALIGN_CENTER);
+  gtk_widget_set_tooltip_text(math,
+                              "Adds one sentence to the system prompt, or Claude writes formulas as plain text in a "
+                              "terminal. From the next start on.");
+  g_signal_connect(math, "notify::active", G_CALLBACK(on_math), popover);
+  add_row(GTK_GRID(grid), 2, "Ask Claude for drawn formulas", math);
   GtkWidget *note = gtk_label_new("Text size: Ctrl+Shift++ and Ctrl+Shift+-, for the side with the focus");
   gtk_widget_add_css_class(note, "note");
   gtk_label_set_xalign(GTK_LABEL(note), 0);
-  gtk_grid_attach(GTK_GRID(grid), note, 0, 2, 2, 1);
+  gtk_grid_attach(GTK_GRID(grid), note, 0, 3, 2, 1);
   gtk_popover_set_child(GTK_POPOVER(widget), grid);
   return widget;
 }

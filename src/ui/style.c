@@ -63,6 +63,7 @@ static const char *const css =
     "popover list > row:hover { background: var(--ul-hover); }"
     "popover list > row:selected { background: none; color: inherit; }"
     "button:focus-visible, row:focus-visible, entry:focus-visible { outline-color: var(--ul-accent); }"
+    "switch:checked { background: var(--ul-accent); }"
     ".error { color: var(--ul-error); }"
 
     ".ulaude-settings { padding: 8px 10px; }"

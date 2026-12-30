@@ -23,8 +23,8 @@ void terminal_restyle(Terminal *t)
   PangoFontDescription *font =
       pango_font_description_from_string(t->app->settings.font ? t->app->settings.font : DEFAULT_FONT);
   const char *family = pango_font_description_get_family(font);
-  /* a font that is not installed falls back to monospace, not to a proportional one */
-  char *families = g_strconcat(family ? family : "monospace", ",monospace", NULL);
+  /* a font that is not installed falls back to the default ones, not to a proportional one */
+  char *families = g_strconcat(family ? family : FONT_CODE_FIRST, "," FONT_CODE, NULL);
 
   pango_font_description_set_family(font, families);
   vte_terminal_set_font(t->vte, font);

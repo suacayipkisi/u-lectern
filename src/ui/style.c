@@ -18,7 +18,7 @@
 #define FONT_RESOURCE ULECTERN_RESOURCES "/InterVariable.ttf"
 
 static const char *const css =
-    "window.background { background: var(--ul-frame); color: var(--ul-fg); font-family: 'Inter Variable', sans-serif;"
+    "window.background { background: var(--ul-frame); color: var(--ul-fg); font-family: " FONT_TEXT ";"
     "  font-size: 10.5pt; }"
     "paned > separator { min-width: 1px; min-height: 1px; background: var(--ul-border); border: none; box-shadow: none; }"
     ".u-lectern-panel { background: var(--ul-panel); }"
@@ -109,10 +109,10 @@ static const char *const css =
     ".u-lectern-access columnview row:hover { background: var(--ul-hover); }"
     ".u-lectern-access columnview row:selected { background: var(--ul-selection); color: var(--ul-fg-strong); }"
     ".u-lectern-access .time, .u-lectern-access .size { font-feature-settings: 'tnum'; color: var(--ul-fg-dim); }"
-    ".u-lectern-access .what { font-family: monospace; }"
+    ".u-lectern-access .what { font-family: " FONT_CODE "; }"
     ".u-lectern-access .flags { color: var(--ul-warning); }"
     ".u-lectern-access .detail, .u-lectern-access .detail text { background: var(--ul-frame); color: var(--ul-fg);"
-    "  font-family: monospace; }"
+    "  font-family: " FONT_CODE "; }"
     ".u-lectern-access .detail { padding: 8px 12px; border-top: 1px solid var(--ul-border); }"
     ".u-lectern-access .foot { border-top: 1px solid var(--ul-border); padding: 7px 12px; }";
 
@@ -158,8 +158,8 @@ void style_set_fonts(App *app)
       char *first = g_strndup(families, strcspn(families, ",")), *safe = g_strdelimit(first, "\"\\\n", ' ');
       char size[G_ASCII_DTOSTR_BUF_SIZE];
       g_ascii_formatd(size, sizeof size, "%.2f", (double)pango_font_description_get_size(font) / PANGO_SCALE);
-      g_string_append_printf(text, "%s { font-family: \"%s\", 'Inter Variable', sans-serif; font-weight: %d;", where[i],
-                             safe, (int)pango_font_description_get_weight(font));
+      g_string_append_printf(text, "%s { font-family: \"%s\", " FONT_TEXT "; font-weight: %d;", where[i], safe,
+                             (int)pango_font_description_get_weight(font));
       if (pango_font_description_get_style(font) != PANGO_STYLE_NORMAL)
         g_string_append(text, " font-style: italic;");
       if (pango_font_description_get_size(font) > 0)

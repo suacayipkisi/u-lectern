@@ -6,6 +6,7 @@
 #include <gtk/gtk.h>
 #ifdef G_OS_WIN32
 
+#include "fonts.h"
 #include "platform/vte-win32.h"
 #include "platform/win32.h"
 
@@ -458,7 +459,7 @@ void vte_terminal_get_cursor_position(VteTerminal *term, glong *column, glong *r
 static void update_fonts(VteTerminal *term)
 {
   PangoFontDescription *base =
-      term->font ? pango_font_description_copy(term->font) : pango_font_description_from_string("monospace 10");
+      term->font ? pango_font_description_copy(term->font) : pango_font_description_from_string(FONT_CODE " 10");
   int size = pango_font_description_get_size(base);
 
   if (size <= 0)
@@ -570,6 +571,67 @@ static gboolean selected(VteTerminal *term, int row, int col)
   return !pos_before(at, a) && pos_before(at, b);
 }
 
+/* Block elements (U+2580 to U+259F) fill their share of the cell to its edges, whatever the font: Claude Code's logo
+ * and bars are made of them, and a font's own leave gaps or are not there. FALSE: ch is none. */
+static gboolean draw_block(VteTerminal *term, GtkSnapshot *snapshot, gunichar ch, const GdkRGBA *color, double x,
+                           double y)
+{
+  /* U+2596 to U+259F: which quarters are filled (1 upper left, 2 upper right, 4 lower left, 8 lower right) */
+  static const guint8 quarters[] = { 4, 8, 1, 13, 9, 7, 11, 2, 6, 14 };
+  double left = round(x), top = round(y), right = round(x + term->cw), bottom = round(y + term->ch);
+  double middle = round((left + right) / 2), center = round((top + bottom) / 2);
+  GdkRGBA ink = *color;
+
+  if (ch < 0x2580 || ch > 0x259F)
+    return FALSE;
+  if (ch >= 0x2596) {
+    int filled = quarters[ch - 0x2596];
+    for (int i = 0; i < 4; i++) {
+      double x0 = i & 1 ? middle : left, x1 = i & 1 ? right : middle;
+      double y0 = i & 2 ? center : top, y1 = i & 2 ? bottom : center;
+      if (filled & 1 << i)
+        gtk_snapshot_append_color(snapshot, &ink,
+                                  &GRAPHENE_RECT_INIT((float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0)));
+    }
+    return TRUE;
+  }
+  if (ch == 0x2580)
+    bottom = center;
+  else if (ch <= 0x2588) /* the lower eighths, up to the full block */
+    top = bottom - round((bottom - top) * (ch - 0x2580) / 8);
+  else if (ch <= 0x258F) /* the left eighths, from seven down to one */
+    right = left + MAX(1, round((right - left) * (0x2590 - ch) / 8));
+  else if (ch == 0x2590)
+    left = middle;
+  else if (ch <= 0x2593) /* the shades */
+    ink.alpha *= (float)(ch - 0x2590) / 4;
+  else if (ch == 0x2594)
+    bottom = top + MAX(1, round((bottom - top) / 8));
+  else
+    left = right - MAX(1, round((right - left) / 8));
+  gtk_snapshot_append_color(snapshot, &ink,
+                            &GRAPHENE_RECT_INIT((float)left, (float)top, (float)(right - left), (float)(bottom - top)));
+  return TRUE;
+}
+
+/* Moves and, when it is wider than its cells, shrinks a character of another font, which has a width and a baseline
+ * of its own, so that it stays in its cells and on the line. */
+static void fit_text(VteTerminal *term, GtkSnapshot *snapshot, PangoLayout *layout, int cells)
+{
+  double room = cells * term->cw, base = pango_units_to_double(pango_layout_get_baseline(layout)), scale = 1, left = 0;
+  PangoRectangle ink, logical;
+
+  pango_layout_get_extents(layout, &ink, &logical);
+  if (pango_units_to_double(logical.width) > room + 0.5 && ink.width > 0) {
+    double width = pango_units_to_double(ink.width);
+    scale = MIN(1, room / width);
+    left = (room - width * scale) / 2 - pango_units_to_double(ink.x) * scale;
+  }
+  gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT((float)left, (float)(term->ascent - base * scale)));
+  if (scale < 1)
+    gtk_snapshot_scale(snapshot, (float)scale, (float)scale);
+}
+
 static void draw_text(VteTerminal *term, GtkSnapshot *snapshot, PangoLayout *layout, const char *text, int attrs,
                       const GdkRGBA *color, double x, double y, int cells)
 {
@@ -577,6 +639,8 @@ static void draw_text(VteTerminal *term, GtkSnapshot *snapshot, PangoLayout *lay
   pango_layout_set_text(layout, text, -1);
   gtk_snapshot_save(snapshot);
   gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT((float)x, (float)y));
+  if ((guchar)text[0] >= 0x80)
+    fit_text(term, snapshot, layout, cells);
   gtk_snapshot_append_layout(snapshot, layout, color);
   gtk_snapshot_restore(snapshot);
   if (attrs & ATTR_UNDERLINE)
@@ -651,7 +715,8 @@ static void draw_row(VteTerminal *term, GtkSnapshot *snapshot, PangoLayout *layo
     if (alone) {
       char buf[8];
       buf[g_unichar_to_utf8(ch, buf)] = '\0';
-      draw_text(term, snapshot, layout, buf, attrs, &fgs[c], c * term->cw, y, cell->width);
+      if (!draw_block(term, snapshot, ch, &fgs[c], c * term->cw, y))
+        draw_text(term, snapshot, layout, buf, attrs, &fgs[c], c * term->cw, y, cell->width);
       continue;
     }
     if (!run->len) {
@@ -700,7 +765,7 @@ static void draw_cursor(VteTerminal *term, GtkSnapshot *snapshot, PangoLayout *l
     char buf[8];
     buf[g_unichar_to_utf8(cell.chars[0], buf)] = '\0';
     draw_text(term, snapshot, layout, buf, (cell.attrs.bold ? ATTR_BOLD : 0) | (cell.attrs.italic ? ATTR_ITALIC : 0),
-              &term->bg, x, y, 1);
+              &term->bg, x, y, cell.width == 2 ? 2 : 1);
   }
 }
 

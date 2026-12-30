@@ -501,13 +501,13 @@ static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, Preview *p)
   g_free(p);
 }
 
-/* The code's font, and monospace for when it is not installed (g_free). */
+/* The code's font, and the default ones for when it is not installed (g_free). */
 static char *code_families(App *app)
 {
   PangoFontDescription *font =
       pango_font_description_from_string(app->settings.font ? app->settings.font : DEFAULT_FONT);
   const char *family = pango_font_description_get_family(font);
-  char *families = g_strconcat(family ? family : "monospace", ",monospace", NULL);
+  char *families = g_strconcat(family ? family : FONT_CODE_FIRST, "," FONT_CODE, NULL);
 
   pango_font_description_free(font);
   return families;

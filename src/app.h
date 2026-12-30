@@ -1,12 +1,13 @@
 /* What the window's parts share. */
 #pragma once
 
+#include "fonts.h"
 #include "session/agent.h"
 
 #include <gtk/gtk.h>
 #include <gtksourceview/gtksource.h>
 
-#define DEFAULT_FONT "monospace 11"
+#define DEFAULT_FONT FONT_CODE_FIRST " 11"
 #define SYSTEM_FONT "system"
 
 typedef enum { ANSWERS_RIGHT, ANSWERS_LEFT, ANSWERS_BELOW } AnswersSide;

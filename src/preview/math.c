@@ -16,7 +16,6 @@
 #define MAX_DEPTH 48       /* groups inside groups: deeper ones are left out (no stack overflow on {{{{...) */
 #define MAX_CELLS 10000    /* a matrix's or an aligned block's cells */
 #define MAX_SPACE_MU 18000 /* \hspace and its kind: at most 1000em either way */
-#define SERIF "Latin Modern Roman, STIX Two Text, STIX Two Math, Noto Serif, Noto Sans Math, serif"
 
 /* The tree ----------------------------------------------------------------------------------- */
 
@@ -1081,7 +1080,7 @@ static PangoLayout *text_layout(const char *text, Font font, double size, Rect *
   PangoFontDescription *desc = pango_font_description_new();
   PangoRectangle i, l;
 
-  pango_font_description_set_family(desc, font == FONT_SANS ? "sans-serif" : font == FONT_MONO ? "monospace" : SERIF);
+  pango_font_description_set_family(desc, font == FONT_SANS ? "sans-serif" : font == FONT_MONO ? FONT_CODE : FONT_MATH);
   if (font == FONT_ITALIC || font == FONT_BOLD_ITALIC)
     pango_font_description_set_style(desc, PANGO_STYLE_ITALIC);
   if (font == FONT_BOLD || font == FONT_BOLD_ITALIC)

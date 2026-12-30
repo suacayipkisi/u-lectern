@@ -161,7 +161,7 @@ static PangoFontDescription *font_now(App *app, char *const *setting)
   if (g_strcmp0(name, SYSTEM_FONT) == 0)
     g_object_get(gtk_settings_get_default(), "gtk-font-name", &system, NULL);
   if (!name)
-    name = setting == &app->settings.font ? DEFAULT_FONT : "Inter Variable 10.5";
+    name = setting == &app->settings.font ? DEFAULT_FONT : FONT_TEXT_FIRST " 10.5";
   PangoFontDescription *font = pango_font_description_from_string(system ? system : name);
   g_free(system);
   return font;

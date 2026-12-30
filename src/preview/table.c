@@ -369,7 +369,7 @@ static PangoLayout *cell_layout(Render *r, const TableCell *cell)
     if (flags & RUN_ITALIC)
       added[n++] = pango_attr_style_new(PANGO_STYLE_ITALIC);
     if (flags & RUN_CODE) {
-      added[n++] = pango_attr_family_new(mono ? mono : "monospace");
+      added[n++] = pango_attr_family_new(mono ? mono : FONT_CODE);
       added[n++] = pango_attr_scale_new(0.90);
     } else if (flags & (RUN_SUB | RUN_SUP)) {
       added[n++] = pango_attr_scale_new(0.75);

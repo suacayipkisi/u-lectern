@@ -208,6 +208,10 @@ char *settings_short_path(const char *path)
   const char *home = g_get_home_dir();
   gsize size = strlen(home);
 
-  return g_str_has_prefix(path, home) && (path[size] == '/' || !path[size]) ? g_strconcat("~", path + size, NULL)
-                                                                            : g_strdup(path);
+  char *text = g_str_has_prefix(path, home) && (path[size] == '/' || !path[size]) ? g_strconcat("~", path + size, NULL)
+                                                                                  : g_strdup(path);
+#ifdef G_OS_WIN32
+  g_strdelimit(text, "/", '\\'); /* as Windows writes paths */
+#endif
+  return text;
 }

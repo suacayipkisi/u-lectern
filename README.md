@@ -20,10 +20,13 @@ As a package (Fedora):
     cmake -B build-rpm -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-rpm
     (cd build-rpm && cpack) && sudo dnf install ./build-rpm/u-lectern-*.rpm
 
-Windows, in MSYS2's UCRT64 shell (preview: built and tried in Wine only):
+Windows, in MSYS2's UCRT64 shell (preview):
 
     pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,gtk4,gtksourceview5,json-glib,md4c,libvterm,openssl}
     cmake -B build -G Ninja && cmake --build build
+    packaging/windows/build.sh         # a folder that runs without MSYS2, its zip and, with Inno Setup 6, an installer
+
+A pushed tag `v<version>`, the version in `CMakeLists.txt`, makes a GitHub release with the zip and the installer.
 
 It needs GCC 14 or newer and a recent Claude Code (tried with 2.1.358).
 

@@ -67,6 +67,15 @@ file(GLOB SOURCES CONFIGURE_DEPENDS src/*.c src/preview/*.c src/ui/*.c src/sessi
 if(WIN32)
   file(GLOB PLATFORM CONFIGURE_DEPENDS src/platform/*.c)
 endif()
+if(WIN32) # the program's icon, manifest and version
+  enable_language(RC)
+  string(REPLACE "." "," RC_VERSION "${PROJECT_VERSION}.0.0.0")
+  string(REGEX MATCH "^[0-9]+,[0-9]+,[0-9]+,[0-9]+" RC_VERSION "${RC_VERSION}")
+  configure_file(packaging/windows/u-lectern.rc.in u-lectern.rc @ONLY)
+  set_source_files_properties(${CMAKE_BINARY_DIR}/u-lectern.rc PROPERTIES OBJECT_DEPENDS
+      "${CMAKE_SOURCE_DIR}/packaging/windows/u-lectern.ico;${CMAKE_SOURCE_DIR}/packaging/windows/u-lectern.manifest")
+  list(APPEND PLATFORM ${CMAKE_BINARY_DIR}/u-lectern.rc)
+endif()
 add_executable(u-lectern WIN32 ${SOURCES} ${PLATFORM} ${CMAKE_BINARY_DIR}/resources.c)
 target_link_libraries(u-lectern PRIVATE common)
 

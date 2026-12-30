@@ -1,0 +1,66 @@
+name: Release
+
+# A version's tag alone starts it: v0.1 for project(u-lectern VERSION 0.1) in CMakeLists.txt.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the project's version
+        run: |
+          version=$(sed -n 's/^project(u-lectern VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::tag $GITHUB_REF_NAME, but CMakeLists.txt has $version"; exit 1; }
+        shell: bash
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-gtksourceview5
+            mingw-w64-ucrt-x86_64-json-glib
+            mingw-w64-ucrt-x86_64-md4c
+            mingw-w64-ucrt-x86_64-libvterm
+            mingw-w64-ucrt-x86_64-openssl
+      - name: Build, test and package
+        run: packaging/windows/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            build-package/u-lectern-*-windows-x86_64.zip
+            build-package/u-lectern-*-windows-x86_64-setup.exe
+          if-no-files-found: error
+
+  release:
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: packages
+      - name: Release with the packages and their checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes -- *

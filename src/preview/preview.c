@@ -501,6 +501,18 @@ static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, Preview *p)
   g_free(p);
 }
 
+/* The code's font, and monospace for when it is not installed (g_free). */
+static char *code_families(App *app)
+{
+  PangoFontDescription *font =
+      pango_font_description_from_string(app->settings.font ? app->settings.font : DEFAULT_FONT);
+  const char *family = pango_font_description_get_family(font);
+  char *families = g_strconcat(family ? family : "monospace", ",monospace", NULL);
+
+  pango_font_description_free(font);
+  return families;
+}
+
 Preview *preview_new(App *app, const char *dir, GtkWidget **widget)
 {
   Preview *p = g_new0(Preview, 1);
@@ -530,13 +542,9 @@ Preview *preview_new(App *app, const char *dir, GtkWidget **widget)
   p->cancel = g_cancellable_new();
   p->details = g_array_new(FALSE, FALSE, sizeof(Details));
   p->buffer = gtk_text_buffer_new(NULL);
-  PangoFontDescription *font =
-      pango_font_description_from_string(app->settings.font ? app->settings.font : DEFAULT_FONT);
-  const char *family = pango_font_description_get_family(font);
-  char *families = g_strconcat(family ? family : "monospace", ",monospace", NULL); /* when it is not installed */
+  char *families = code_families(app);
   preview_create_tags(p->buffer, families);
   g_free(families);
-  pango_font_description_free(font);
   p->view = preview_view_new(p);
   g_object_unref(p->buffer); /* the view holds it */
   gtk_text_view_set_editable(p->view, FALSE);
@@ -649,6 +657,13 @@ void preview_restyle_all(void)
 {
   for (guint i = 0; previews && i < previews->len; i++) {
     Preview *p = g_ptr_array_index(previews, i);
+    static const char *const code[] = { "code", "code-flat", "pre" };
+    char *families = code_families(p->app);
+    for (gsize k = 0; k < G_N_ELEMENTS(code); k++)
+      g_object_set(gtk_text_tag_table_lookup(gtk_text_buffer_get_tag_table(p->buffer), code[k]), "family", families,
+                   NULL);
+    g_free(families);
+    p->scale = p->app->settings.preview_scale;
     preview_color_tags(p->buffer);
     g_hash_table_remove_all(p->colors);
     preview_reload_later(p);

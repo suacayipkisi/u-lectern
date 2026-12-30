@@ -37,6 +37,8 @@ It needs GCC 14 or newer and a recent Claude Code (tried with 2.1.358).
 | Ctrl+Shift+A | what Claude did |
 | Ctrl+Shift+H | past conversations, of this folder or all |
 | Ctrl+Shift+B | show or hide the answers |
+| Ctrl+Shift+O | open another project |
+| Ctrl+Shift+S | settings: fonts, themes, where the answers are, what happens at the start |
 | Ctrl+Shift++ / - / 0 | text size of the side with the focus |
 | Ctrl+Shift+C / V | copy, paste |
 | Shift+Enter | a new line in the message |

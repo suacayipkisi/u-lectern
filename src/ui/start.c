@@ -3,6 +3,7 @@
 
 #include "ui/conversations.h"
 #include "ui/settings.h"
+#include "ui/settingswindow.h"
 #include "ui/style.h"
 #include "ui/window.h"
 
@@ -10,8 +11,7 @@
 
 static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, App *app)
 {
-  g_free(app->settings.font);
-  g_free(app->settings.color_theme);
+  settings_free(app);
   g_free(app);
 }
 
@@ -65,6 +65,11 @@ static void on_page(GtkToggleButton *button, GtkStack *stack)
     gtk_stack_set_visible_child_name(stack, gtk_button_get_label(GTK_BUTTON(button)));
 }
 
+static void on_settings(GtkButton *button G_GNUC_UNUSED, App *app)
+{
+  settings_window_show(app, &(SettingsFuncs){ 0 }, NULL);
+}
+
 static GtkWidget *make_row(const char *folder)
 {
   GtkWidget *row = gtk_list_box_row_new(), *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
@@ -115,8 +120,13 @@ void start_window_new(GtkApplication *application)
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), list);
   gtk_widget_set_vexpand(scrolled, TRUE);
   g_signal_connect(choose, "clicked", G_CALLBACK(on_choose), app);
+  GtkWidget *foot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8), *settings = gtk_button_new_with_label("Settings");
+  g_signal_connect(settings, "clicked", G_CALLBACK(on_settings), app);
+  gtk_widget_set_hexpand(choose, TRUE);
   gtk_widget_set_halign(choose, GTK_ALIGN_END);
-  gtk_widget_add_css_class(choose, "open");
+  gtk_widget_add_css_class(foot, "open");
+  gtk_box_append(GTK_BOX(foot), settings);
+  gtk_box_append(GTK_BOX(foot), choose);
   GtkWidget *stack = gtk_stack_new(), *past = conversations_new(NULL, on_conversation, app);
   GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
   static const char *const names[] = { "Projects", "Conversations" };
@@ -136,7 +146,7 @@ void start_window_new(GtkApplication *application)
   conversations_refresh(past, NULL);
   gtk_box_append(GTK_BOX(box), bar);
   gtk_box_append(GTK_BOX(box), stack);
-  gtk_box_append(GTK_BOX(box), choose);
+  gtk_box_append(GTK_BOX(box), foot);
   gtk_window_set_child(app->window, box);
   gtk_window_present(app->window);
 }

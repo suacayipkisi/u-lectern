@@ -5,5 +5,7 @@
 
 /* The colors of the settings' theme, the CSS and the fonts; once, before the window. */
 void style_init(App *app);
-/* Another color theme while the window is open. */
+/* The settings' fonts for the windows and the answers. */
+void style_set_fonts(App *app);
+/* Another color theme while the window is open; the previews take it with preview_restyle_all. */
 void style_set_theme(App *app, const char *id);

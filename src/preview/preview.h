@@ -32,5 +32,5 @@ void preview_follow_end(Preview *p);
 
 void preview_set_zoom(Preview *p, double scale);
 
-/* The color theme changed: every preview takes its colors. */
+/* The settings changed (theme, fonts, sizes): every preview takes them. */
 void preview_restyle_all(void);

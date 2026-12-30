@@ -15,5 +15,5 @@ Terminal *terminal_new(App *app, const TerminalFuncs *funcs, gpointer data, GtkW
 /* Runs argv in folder with $ULECTERN_SOCKET set to socket (freed: neither). */
 void terminal_run(Terminal *terminal, const char *folder, char **argv, const char *socket);
 
-/* The settings' font, size and colors. */
+/* What the settings say of it: font, size, colors, lines kept, bell. */
 void terminal_restyle(Terminal *terminal);

@@ -29,6 +29,11 @@ void terminal_restyle(Terminal *t)
   pango_font_description_set_family(font, families);
   vte_terminal_set_font(t->vte, font);
   vte_terminal_set_font_scale(t->vte, t->app->settings.font_scale);
+  vte_terminal_set_scrollback_lines(t->vte, t->app->settings.scrollback);
+#ifndef G_OS_WIN32
+  vte_terminal_set_cell_height_scale(t->vte, t->app->settings.line_height);
+  vte_terminal_set_audible_bell(t->vte, t->app->settings.bell);
+#endif
   vte_terminal_set_colors(t->vte, palette_rgba(PAL_FG), palette_rgba(PAL_PANEL), palette_terminal(), 16);
   g_free(families);
   pango_font_description_free(font);
@@ -178,7 +183,6 @@ Terminal *terminal_new(App *app, const TerminalFuncs *funcs, gpointer data, GtkW
   t->vte = VTE_TERMINAL(vte_terminal_new());
   gtk_widget_add_css_class(GTK_WIDGET(t->vte), "u-lectern-terminal");
   terminal_restyle(t);
-  vte_terminal_set_scrollback_lines(t->vte, 20000);
   vte_terminal_set_mouse_autohide(t->vte, TRUE);
   gtk_widget_set_hexpand(GTK_WIDGET(t->vte), TRUE);
   gtk_widget_set_vexpand(GTK_WIDGET(t->vte), TRUE);

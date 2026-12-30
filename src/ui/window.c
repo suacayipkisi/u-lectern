@@ -7,12 +7,16 @@
 #include "preview/preview.h"
 #include "session/conversation.h"
 #include "session/events.h"
+#include "session/library.h"
 #include "ui/accesswindow.h"
 #include "ui/conversations.h"
 #include "ui/settings.h"
+#include "ui/settingswindow.h"
+#include "ui/start.h"
 #include "ui/style.h"
 #include "ui/terminal.h"
 
+#include <math.h>
 #include <string.h>
 
 #ifdef G_OS_WIN32
@@ -40,8 +44,9 @@ typedef struct {
   Store *store;
   Watch *watch;
   AccessWindow *access;
-  GtkWidget *terminal_widget, *answers, *panes, *mark, *bar, *bar_text, *hint, *history;
+  GtkWidget *left, *right, *terminal_widget, *answers, *panes, *mark, *bar, *bar_text, *hint, *history;
   guint hint_id;
+  int side; /* where the answers are now: AnswersSide */
 } Window;
 
 /* Claude Code ------------------------------------------------------------------------------------ */
@@ -154,12 +159,13 @@ static void on_ended(int status, const char *error, gpointer data)
   Window *w = data;
 
   g_clear_pointer(&w->watch, watch_free);
-  if (!error && status == 0) { /* /exit: as a terminal that ran only it */
+  if (!error && status == 0 && w->app.settings.close_at_exit) { /* /exit: as a terminal that ran only it */
     gtk_window_close(w->app.window);
     return;
   }
-  char *text = error ? g_strdup_printf("Claude Code did not start: %s", error)
-                     : g_strdup_printf("Claude Code ended (status %d).", status > 255 ? status >> 8 : status);
+  char *text = error    ? g_strdup_printf("Claude Code did not start: %s", error)
+               : status ? g_strdup_printf("Claude Code ended (status %d).", status > 255 ? status >> 8 : status)
+                        : g_strdup("Claude Code ended.");
   show_bar(w, text);
   g_free(text);
 }
@@ -208,11 +214,78 @@ static void on_access_button(GtkButton *button G_GNUC_UNUSED, Window *w)
   access_window_present(w->access);
 }
 
-static void on_settings(App *app G_GNUC_UNUSED, gpointer data)
+/* The terminal's and the answers' places: the settings' side, each its share of the window. */
+static void arrange(Window *w, double split)
+{
+  GtkPaned *panes = GTK_PANED(w->panes);
+  gboolean below = w->app.settings.answers_side == ANSWERS_BELOW, first = w->app.settings.answers_side == ANSWERS_LEFT;
+  int width = 0, height = 0;
+
+  gtk_window_get_default_size(w->app.window, &width, &height);
+  gtk_paned_set_start_child(panes, NULL); /* the window holds both (window_new) */
+  gtk_paned_set_end_child(panes, NULL);
+  gtk_orientable_set_orientation(GTK_ORIENTABLE(panes), below ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+  gtk_paned_set_start_child(panes, first ? w->right : w->left);
+  gtk_paned_set_end_child(panes, first ? w->left : w->right);
+  gtk_paned_set_shrink_start_child(panes, first);
+  gtk_paned_set_shrink_end_child(panes, !first);
+  gtk_paned_set_position(panes, (int)((below ? height : width) * split));
+  w->side = w->app.settings.answers_side;
+}
+
+/* The first part's share of the window now. */
+static double split_now(Window *w)
+{
+  gboolean below = w->side == ANSWERS_BELOW;
+  int size = below ? gtk_widget_get_height(w->panes) : gtk_widget_get_width(w->panes);
+
+  return size > 0 ? CLAMP((double)gtk_paned_get_position(GTK_PANED(w->panes)) / size, 0.1, 0.9) : 0.5;
+}
+
+static void on_settings_changed(gpointer data)
 {
   Window *w = data;
 
   terminal_restyle(w->terminal);
+  if (w->side != w->app.settings.answers_side)
+    arrange(w, 0.5);
+}
+
+static void on_save_sessions(gpointer data)
+{
+  access_window_set_up(((Window *)data)->access);
+}
+
+static void on_settings(GtkButton *button G_GNUC_UNUSED, Window *w)
+{
+  settings_window_show(&w->app, &(SettingsFuncs){ on_settings_changed, on_save_sessions }, w);
+}
+
+static gboolean on_close(GtkWindow *window, Window *w)
+{
+  WindowSize size = { .maximized = gtk_window_is_maximized(window) };
+
+  if (w->app.settings.keep_size) {
+    gtk_window_get_default_size(window, &size.width, &size.height); /* the size when it is not maximized */
+    size.split = split_now(w);
+    settings_save_window_size(&size);
+  }
+  return FALSE;
+}
+
+/* This program again, in a process of its own. */
+static gboolean run_self(Window *w, const char *first, const char *second, const char *third)
+{
+  char *self = g_file_read_link("/proc/self/exe", NULL);
+  char *argv[] = { self, (char *)first, (char *)second, (char *)third, NULL };
+  GError *error = NULL;
+  gboolean ok = self && g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, &error);
+
+  if (!ok)
+    show_bar(w, error ? error->message : "Another window could not be opened.");
+  g_clear_error(&error);
+  g_free(self);
+  return ok;
 }
 
 static void on_history(GtkMenuButton *button, gpointer data)
@@ -227,24 +300,15 @@ static void on_history(GtkMenuButton *button, gpointer data)
 static void on_past(const char *folder, const char *id, gpointer data)
 {
   Window *w = data;
-  char *self = g_file_read_link("/proc/self/exe", NULL);
-  char *argv[] = { self, (char *)folder, (char *)"--resume", (char *)id, NULL };
-  GError *error = NULL;
 
   gtk_menu_button_popdown(GTK_MENU_BUTTON(w->history));
-  if (self && g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, &error)) {
-    if (preview_count(w->preview) == 0)
-      gtk_window_close(w->app.window);
-  } else {
-    show_bar(w, error ? error->message : "The conversation could not be opened.");
-  }
-  g_clear_error(&error);
-  g_free(self);
+  if (run_self(w, folder, "--resume", id) && preview_count(w->preview) == 0)
+    gtk_window_close(w->app.window);
 }
 
 static void on_toggle_answers(GtkToggleButton *button, Window *w)
 {
-  gtk_widget_set_visible(gtk_widget_get_parent(w->answers), gtk_toggle_button_get_active(button));
+  gtk_widget_set_visible(w->right, gtk_toggle_button_get_active(button));
 }
 
 static void zoom(Window *w, double step)
@@ -253,12 +317,12 @@ static void zoom(Window *w, double step)
   gboolean answers = focus && gtk_widget_is_ancestor(focus, w->answers);
   double *scale = answers ? &w->app.settings.preview_scale : &w->app.settings.font_scale;
 
-  *scale = step == 0 ? 1 : CLAMP(*scale + step, 0.5, 3);
+  *scale = step == 0 ? 1 : CLAMP(round((*scale + step) * 100) / 100, 0.5, 3);
   if (answers)
     preview_set_zoom(w->preview, *scale);
   else
     terminal_restyle(w->terminal);
-  settings_save(&w->app);
+  settings_save(&w->app, scale);
 }
 
 /* Ctrl+Shift only: the others are Claude Code's. */
@@ -283,6 +347,10 @@ static gboolean on_key(GtkEventControllerKey *keys G_GNUC_UNUSED, guint key, gui
     case GDK_KEY_a: on_access_button(NULL, w); return TRUE;
     case GDK_KEY_H:
     case GDK_KEY_h: gtk_menu_button_popup(GTK_MENU_BUTTON(w->history)); return TRUE;
+    case GDK_KEY_O:
+    case GDK_KEY_o: run_self(w, START_ARGUMENT, NULL, NULL); return TRUE;
+    case GDK_KEY_S:
+    case GDK_KEY_s: on_settings(NULL, w); return TRUE;
     case GDK_KEY_B:
     case GDK_KEY_b:
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle)));
@@ -347,14 +415,12 @@ static GtkWidget *make_header(Window *w)
 
   GtkWidget *answers =
       icon_button(gtk_toggle_button_new(), "u-lectern-sidebar-right-symbolic", "Answers (Ctrl+Shift+B)");
-  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(answers), TRUE);
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(answers), w->app.settings.show_answers);
   g_signal_connect(answers, "toggled", G_CALLBACK(on_toggle_answers), w);
   g_object_set_data(G_OBJECT(w->app.window), "answers-toggle", answers);
 
-  GtkWidget *settings = gtk_menu_button_new();
-  gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(settings), "u-lectern-settings-symbolic");
-  gtk_widget_set_tooltip_text(settings, "Settings");
-  gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), settings_popover(&w->app, on_settings, w));
+  GtkWidget *settings = icon_button(gtk_button_new(), "u-lectern-settings-symbolic", "Settings (Ctrl+Shift+S)");
+  g_signal_connect(settings, "clicked", G_CALLBACK(on_settings), w);
 
   GtkWidget *access =
       icon_button(gtk_button_new(), "u-lectern-access-symbolic", "Access: what Claude did (Ctrl+Shift+A)");
@@ -387,12 +453,6 @@ static GtkWidget *make_header(Window *w)
   return header;
 }
 
-static void free_settings(App *app)
-{
-  g_free(app->settings.font);
-  g_free(app->settings.color_theme);
-}
-
 static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, Window *w)
 {
   g_clear_handle_id(&w->hint_id, g_source_remove);
@@ -402,9 +462,11 @@ static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, Window *w)
   g_clear_pointer(&w->access, access_window_free);
   access_log_free(w->log);
   store_free(w->store);
+  g_object_unref(w->left);
+  g_object_unref(w->right);
   g_strfreev(w->args);
   g_free(w->folder);
-  free_settings(&w->app);
+  settings_free(&w->app);
   g_free(w);
 }
 
@@ -425,25 +487,59 @@ static GtkWidget *make_bar(Window *w)
   return w->bar;
 }
 
+/* The settings' arguments, then the user's; none of those: the folder's last conversation, when it is to go on. */
+static char **all_arguments(App *app, const char *folder, char **args)
+{
+  GStrvBuilder *all = g_strv_builder_new();
+  char **more = NULL;
+
+  if (app->settings.claude_args && g_shell_parse_argv(app->settings.claude_args, NULL, &more, NULL))
+    g_strv_builder_addv(all, (const char **)more);
+  g_strv_builder_addv(all, (const char **)args);
+  if (app->settings.resume && !args[0]) {
+    GPtrArray *past = library_read();
+    for (guint i = 0; i < past->len; i++) { /* newest first */
+      const PastConversation *c = past->pdata[i];
+      if (strcmp(c->folder, folder) == 0) {
+        g_strv_builder_add_many(all, "--resume", c->id, NULL);
+        break;
+      }
+    }
+    g_ptr_array_unref(past);
+  }
+  g_strfreev(more);
+  char **result = g_strv_builder_end(all);
+  g_strv_builder_unref(all);
+  return result;
+}
+
 void window_new(GtkApplication *application, const char *folder, char **args)
 {
   static const TerminalFuncs funcs = { on_started, on_ended };
   Window *w = g_new0(Window, 1);
   GtkWidget *left = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0), *right = gtk_overlay_new();
+  WindowSize size;
   GtkEventController *keys = gtk_event_controller_key_new();
   GError *error = NULL;
 
   w->folder = g_strdup(folder);
-  w->args = g_strdupv(args);
+  w->left = g_object_ref_sink(left);
+  w->right = g_object_ref_sink(right);
   settings_add_recent(folder);
   settings_load(&w->app);
+  w->args = all_arguments(&w->app, folder, args);
   style_init(&w->app);
   w->app.window = GTK_WINDOW(gtk_application_window_new(application));
   char *name = g_path_get_basename(folder), *title = g_strdup_printf("%s – U-Lectern", name);
   gtk_window_set_title(w->app.window, title);
   g_free(title);
   g_free(name);
-  gtk_window_set_default_size(w->app.window, 1360, 820);
+  size = settings_window_size();
+  if (!w->app.settings.keep_size)
+    size = (WindowSize)WINDOW_SIZE_DEFAULT;
+  gtk_window_set_default_size(w->app.window, size.width, size.height);
+  if (size.maximized)
+    gtk_window_maximize(w->app.window);
   gtk_window_set_titlebar(w->app.window, make_header(w));
 
   w->terminal = terminal_new(&w->app, &funcs, w, &w->terminal_widget);
@@ -464,10 +560,8 @@ void window_new(GtkApplication *application, const char *folder, char **args)
   gtk_overlay_add_overlay(GTK_OVERLAY(right), w->hint);
 
   w->panes = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
-  gtk_paned_set_start_child(GTK_PANED(w->panes), left);
-  gtk_paned_set_end_child(GTK_PANED(w->panes), right);
-  gtk_paned_set_position(GTK_PANED(w->panes), 700);
-  gtk_paned_set_shrink_start_child(GTK_PANED(w->panes), FALSE);
+  arrange(w, size.split);
+  gtk_widget_set_visible(right, w->app.settings.show_answers);
   gtk_window_set_child(w->app.window, w->panes);
 
   w->log = access_log_new(folder, on_access, w);
@@ -476,6 +570,7 @@ void window_new(GtkApplication *application, const char *folder, char **args)
   gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
   g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), w);
   gtk_widget_add_controller(GTK_WIDGET(w->app.window), keys);
+  g_signal_connect(w->app.window, "close-request", G_CALLBACK(on_close), w);
   g_signal_connect(w->app.window, "destroy", G_CALLBACK(on_destroy), w);
   gtk_window_present(w->app.window);
 
@@ -490,7 +585,7 @@ void window_new(GtkApplication *application, const char *folder, char **args)
 
 static void on_viewer_destroy(GtkWidget *widget G_GNUC_UNUSED, App *app)
 {
-  free_settings(app);
+  settings_free(app);
   g_free(app);
 }
 

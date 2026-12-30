@@ -7,10 +7,9 @@
 
 #include <md4c.h>
 
-#define BODY_POINTS 10.5      /* the text at text size 1: 14 px */
-#define MARGIN 32             /* minimum pixels left and right of the text */
-#define MAX_CONTENT_WIDTH 840 /* maximum comfortable reading width */
-#define INDENT 24             /* pixels per list or quote level */
+#define BODY_POINTS 10.5 /* the text at text size 1: 14 px */
+#define MARGIN 32        /* minimum pixels left and right of the text */
+#define INDENT 24        /* pixels per list or quote level */
 #define MAX_LEVEL 8
 #define CELL_PAD 10    /* pixels left and right of a table cell's text (its CSS padding) */
 #define TABLE_GAP 16   /* below a table */

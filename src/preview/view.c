@@ -167,7 +167,7 @@ void preview_size_picture(GtkWidget *picture, int max_width)
 /* The margin left and right of the text in a view this wide: the text is a centered column. */
 static int side_margin(Preview *p, int width)
 {
-  int max_w = (int)(MAX_CONTENT_WIDTH * p->scale);
+  int max_w = (int)(p->app->settings.answers_width * p->scale);
 
   return width > max_w + 2 * MARGIN ? (width - max_w) / 2 : MARGIN;
 }
@@ -177,7 +177,7 @@ int preview_content_width(Preview *p)
 {
   int width = p->width > 0 ? p->width : gtk_widget_get_width(GTK_WIDGET(p->view));
 
-  return width > 0 ? width - 2 * side_margin(p, width) : (int)(MAX_CONTENT_WIDTH * p->scale);
+  return width > 0 ? width - 2 * side_margin(p, width) : (int)(p->app->settings.answers_width * p->scale);
 }
 
 /* Adjusts left and right margins to center content on wide displays and sizes images and tables. */

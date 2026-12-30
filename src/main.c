@@ -4,6 +4,7 @@
  */
 #include "access/export.h"
 #include "identity.h"
+#include "ui/settings.h"
 #include "ui/start.h"
 #include "ui/window.h"
 
@@ -25,6 +26,7 @@
 typedef struct {
   char *folder, *view;
   char **args;
+  gboolean ask; /* the start window, whatever the settings say */
 } Options;
 
 #ifdef __linux__
@@ -44,8 +46,24 @@ static gboolean on_quit_signal(gpointer application)
 }
 #endif
 
+/* The project opened last, when the settings want it back (g_free), or NULL. */
+static char *last_project(void)
+{
+  App app = { 0 };
+  char **recent = settings_recent(), *folder = NULL;
+
+  settings_load(&app);
+  if (app.settings.reopen && recent[0] && g_file_test(recent[0], G_FILE_TEST_IS_DIR))
+    folder = g_strdup(recent[0]);
+  settings_free(&app);
+  g_strfreev(recent);
+  return folder;
+}
+
 static void on_activate(GtkApplication *application, Options *options)
 {
+  char *last = NULL;
+
   /* GTK has read them: not for what runs in the terminal */
 #ifdef __linux__
   if (own_gdk_debug)
@@ -56,10 +74,11 @@ static void on_activate(GtkApplication *application, Options *options)
 #endif
   if (options->view)
     window_new_viewer(application, options->view);
-  else if (!options->folder)
+  else if (!options->folder && !(last = options->ask ? NULL : last_project()))
     start_window_new(application);
   else
-    window_new(application, options->folder, options->args);
+    window_new(application, options->folder ? options->folder : last, options->args);
+  g_free(last);
 }
 
 int main(int argc, char **argv)
@@ -101,7 +120,8 @@ int main(int argc, char **argv)
     options.folder = g_canonicalize_filename(argv[1], NULL);
     first = 2;
   }
-  if (!options.folder && (argc > 1 || isatty(0))) /* else from the applications menu: asks */
+  options.ask = argc == 2 && strcmp(argv[1], START_ARGUMENT) == 0;
+  if (!options.folder && !options.ask && (argc > 1 || isatty(0))) /* else from the applications menu: asks */
     options.folder = g_get_current_dir();
   options.args = first < argc ? argv + first : (char **)none;
 

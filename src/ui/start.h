@@ -4,4 +4,7 @@
 
 #include <gtk/gtk.h>
 
+/* Opens it also when the settings want the last project back. */
+#define START_ARGUMENT "--start"
+
 void start_window_new(GtkApplication *application);

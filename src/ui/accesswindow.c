@@ -607,6 +607,12 @@ void access_window_present(AccessWindow *w)
   gtk_window_present(GTK_WINDOW(w->window));
 }
 
+void access_window_set_up(AccessWindow *w)
+{
+  access_window_present(w);
+  ask_passphrase(w, NULL);
+}
+
 void access_window_update(AccessWindow *w, const Access *entry)
 {
   if (!entry && !w->saved) /* the rows' entries are gone, open or not */

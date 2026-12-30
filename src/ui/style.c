@@ -12,6 +12,7 @@
 
 #include <glib/gstdio.h>
 #include <pango/pangocairo.h>
+#include <string.h>
 #include <unistd.h>
 
 #define FONT_RESOURCE ULECTERN_RESOURCES "/InterVariable.ttf"
@@ -71,7 +72,13 @@ static const char *const css =
     "switch:checked { background: var(--ul-accent); }"
     ".error { color: var(--ul-error); }"
 
-    ".u-lectern-settings { padding: 8px 10px; }"
+    ".u-lectern-settings stacksidebar { background: var(--ul-frame); border-right: 1px solid var(--ul-border); }"
+    ".u-lectern-settings stacksidebar list { background: none; padding: 8px 6px; }"
+    ".u-lectern-settings stacksidebar row { padding: 6px 12px; min-height: 0; border-radius: 4px; }"
+    ".u-lectern-settings stacksidebar row:hover { background: var(--ul-hover); }"
+    ".u-lectern-settings stacksidebar row:selected { background: var(--ul-selection); color: var(--ul-fg-strong); }"
+    ".u-lectern-settings .section { font-size: larger; font-weight: bold; color: var(--ul-fg-bright);"
+    "  margin: 18px 0 4px; }"
     ".u-lectern-settings .name { color: var(--ul-fg); }"
     ".u-lectern-settings .note { color: var(--ul-fg-dim); font-size: smaller; }"
 
@@ -128,6 +135,46 @@ static void add_font(void)
   g_free(path);
 }
 
+/* The settings' interface and answers fonts, over the CSS above. */
+void style_set_fonts(App *app)
+{
+  static GtkCssProvider *provider;
+  GString *text = g_string_new(NULL);
+  char *system = NULL;
+  const char *fonts[] = { app->settings.interface_font, app->settings.answers_font };
+  static const char *const where[] = { "window.background", ".u-lectern-preview" };
+
+  if (!provider) {
+    provider = gtk_css_provider_new();
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(provider),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+  }
+  g_object_get(gtk_settings_get_default(), "gtk-font-name", &system, NULL);
+  for (gsize i = 0; i < G_N_ELEMENTS(fonts); i++) {
+    const char *name = g_strcmp0(fonts[i], SYSTEM_FONT) == 0 ? system : fonts[i];
+    PangoFontDescription *font = name ? pango_font_description_from_string(name) : NULL;
+    const char *families = font ? pango_font_description_get_family(font) : NULL;
+    if (families) {
+      char *first = g_strndup(families, strcspn(families, ",")), *safe = g_strdelimit(first, "\"\\\n", ' ');
+      char size[G_ASCII_DTOSTR_BUF_SIZE];
+      g_ascii_formatd(size, sizeof size, "%.2f", (double)pango_font_description_get_size(font) / PANGO_SCALE);
+      g_string_append_printf(text, "%s { font-family: \"%s\", 'Inter Variable', sans-serif; font-weight: %d;", where[i],
+                             safe, (int)pango_font_description_get_weight(font));
+      if (pango_font_description_get_style(font) != PANGO_STYLE_NORMAL)
+        g_string_append(text, " font-style: italic;");
+      if (pango_font_description_get_size(font) > 0)
+        g_string_append_printf(text, " font-size: %s%s;", size,
+                               pango_font_description_get_size_is_absolute(font) ? "px" : "pt");
+      g_string_append(text, " }");
+      g_free(first);
+    }
+    g_clear_pointer(&font, pango_font_description_free);
+  }
+  gtk_css_provider_load_from_string(provider, text->str);
+  g_string_free(text, TRUE);
+  g_free(system);
+}
+
 void style_init(App *app)
 {
   static gboolean done;
@@ -140,6 +187,7 @@ void style_init(App *app)
   add_font();
   palette_init(app->settings.color_theme);
   palette_add_css(css);
+  style_set_fonts(app);
 #ifdef G_OS_WIN32
   win32_gpu_look(gdk_display_get_default());
   win32_snap_init();
@@ -149,6 +197,6 @@ void style_init(App *app)
 void style_set_theme(App *app, const char *id)
 {
   g_set_str(&app->settings.color_theme, id);
-  palette_init(id);
-  preview_restyle_all();
+  if (g_strcmp0(palette_id(), id) != 0)
+    palette_init(id);
 }

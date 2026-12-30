@@ -1,6 +1,6 @@
 /*
- * ulaude-hook: Claude Code runs it for each event with the event's JSON on stdin. It passes that on to
- * ulaude's socket ($ULAUDE_SOCKET) and ends. With an argument it prints that instead (an answer to Claude Code,
+ * u-lectern-hook: Claude Code runs it for each event with the event's JSON on stdin. It passes that on to
+ * U-Lectern's socket ($ULECTERN_SOCKET) and ends. With an argument it prints that instead (an answer to Claude Code,
  * made by events_settings). Otherwise it prints nothing. It always succeeds: whatever goes wrong here,
  * Claude Code goes on as if it were not there. No library but the C one, so it starts in about a millisecond
  * (Claude Code waits for it before each piece of an answer).
@@ -64,8 +64,8 @@ int main(int argc, char **argv)
 #endif
   if (argc > 1)
     puts(argv[1]);
-  s = argc > 1 ? INVALID_SOCKET : connect_to(getenv("ULAUDE_SOCKET"));
-  while ((n = (int)read(0, piece, sizeof piece)) > 0) { /* to its end also without ulaude: no broken pipe */
+  s = argc > 1 ? INVALID_SOCKET : connect_to(getenv("ULECTERN_SOCKET"));
+  while ((n = (int)read(0, piece, sizeof piece)) > 0) { /* to its end also without u-lectern: no broken pipe */
     for (int sent = 0; s != INVALID_SOCKET && sent < n;) {
 #ifdef MSG_NOSIGNAL
       int m = (int)send(s, piece + sent, (size_t)(n - sent), MSG_NOSIGNAL);

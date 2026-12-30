@@ -1,4 +1,4 @@
-/* ulaude --access-export file.ulog: a saved session on the terminal, for whoever audits it. */
+/* u-lectern --access-export file.ulog: a saved session on the terminal, for whoever audits it. */
 #pragma once
 
 /* Asks for the passphrase, prints an entry a line (JSON) and whether the file is whole (to stderr). The exit

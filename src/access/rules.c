@@ -27,8 +27,8 @@ static const char *const secret_home[] = {
   ".config/BraveSoftware",
   ".config/microsoft-edge",
   ".thunderbird",
-  ".config/ulaude",
-  ".local/share/ulaude",
+  ".config/u-lectern",
+  ".local/share/u-lectern",
   ".claude/.credentials.json",
   ".codex/auth.json",
   ".npmrc",
@@ -39,7 +39,7 @@ static const char *const secret_home[] = {
 };
 
 static const char *const secret_system[] = { "/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/root",
-                                             "/var/lib/ulaude" };
+                                             "/var/lib/u-lectern" };
 
 /* Names that hold secrets wherever they are. */
 static const char *const secret_names[] = {

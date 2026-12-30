@@ -23,63 +23,63 @@ void preview_remote_free(gpointer data)
 }
 
 /* A texture drawn SVG_SCALE times smaller than it is: an SVG's sharp texture at the SVG's size. */
-#define ULAUDE_TYPE_SCALED (ulaude_scaled_get_type())
-G_DECLARE_FINAL_TYPE(UlaudeScaled, ulaude_scaled, ULAUDE, SCALED, GObject)
+#define ULECTERN_TYPE_SCALED (ulectern_scaled_get_type())
+G_DECLARE_FINAL_TYPE(UlecternScaled, ulectern_scaled, ULECTERN, SCALED, GObject)
 
-struct _UlaudeScaled {
+struct _UlecternScaled {
   GObject parent;
   GdkTexture *texture;
 };
 
-static void ulaude_scaled_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot, double width, double height)
+static void ulectern_scaled_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot, double width, double height)
 {
-  gdk_paintable_snapshot(GDK_PAINTABLE(ULAUDE_SCALED(paintable)->texture), snapshot, width, height);
+  gdk_paintable_snapshot(GDK_PAINTABLE(ULECTERN_SCALED(paintable)->texture), snapshot, width, height);
 }
 
-static int ulaude_scaled_get_intrinsic_width(GdkPaintable *paintable)
+static int ulectern_scaled_get_intrinsic_width(GdkPaintable *paintable)
 {
-  return gdk_texture_get_width(ULAUDE_SCALED(paintable)->texture) / SVG_SCALE;
+  return gdk_texture_get_width(ULECTERN_SCALED(paintable)->texture) / SVG_SCALE;
 }
 
-static int ulaude_scaled_get_intrinsic_height(GdkPaintable *paintable)
+static int ulectern_scaled_get_intrinsic_height(GdkPaintable *paintable)
 {
-  return gdk_texture_get_height(ULAUDE_SCALED(paintable)->texture) / SVG_SCALE;
+  return gdk_texture_get_height(ULECTERN_SCALED(paintable)->texture) / SVG_SCALE;
 }
 
-static GdkPaintableFlags ulaude_scaled_get_flags(GdkPaintable *paintable G_GNUC_UNUSED)
+static GdkPaintableFlags ulectern_scaled_get_flags(GdkPaintable *paintable G_GNUC_UNUSED)
 {
   return GDK_PAINTABLE_STATIC_SIZE | GDK_PAINTABLE_STATIC_CONTENTS;
 }
 
-static void ulaude_scaled_paintable_init(GdkPaintableInterface *iface)
+static void ulectern_scaled_paintable_init(GdkPaintableInterface *iface)
 {
-  iface->snapshot = ulaude_scaled_snapshot;
-  iface->get_intrinsic_width = ulaude_scaled_get_intrinsic_width;
-  iface->get_intrinsic_height = ulaude_scaled_get_intrinsic_height;
-  iface->get_flags = ulaude_scaled_get_flags;
+  iface->snapshot = ulectern_scaled_snapshot;
+  iface->get_intrinsic_width = ulectern_scaled_get_intrinsic_width;
+  iface->get_intrinsic_height = ulectern_scaled_get_intrinsic_height;
+  iface->get_flags = ulectern_scaled_get_flags;
 }
 
-G_DEFINE_FINAL_TYPE_WITH_CODE(UlaudeScaled, ulaude_scaled, G_TYPE_OBJECT,
-                              G_IMPLEMENT_INTERFACE(GDK_TYPE_PAINTABLE, ulaude_scaled_paintable_init))
+G_DEFINE_FINAL_TYPE_WITH_CODE(UlecternScaled, ulectern_scaled, G_TYPE_OBJECT,
+                              G_IMPLEMENT_INTERFACE(GDK_TYPE_PAINTABLE, ulectern_scaled_paintable_init))
 
-static void ulaude_scaled_finalize(GObject *object)
+static void ulectern_scaled_finalize(GObject *object)
 {
-  g_object_unref(ULAUDE_SCALED(object)->texture);
-  G_OBJECT_CLASS(ulaude_scaled_parent_class)->finalize(object);
+  g_object_unref(ULECTERN_SCALED(object)->texture);
+  G_OBJECT_CLASS(ulectern_scaled_parent_class)->finalize(object);
 }
 
-static void ulaude_scaled_class_init(UlaudeScaledClass *klass)
+static void ulectern_scaled_class_init(UlecternScaledClass *klass)
 {
-  G_OBJECT_CLASS(klass)->finalize = ulaude_scaled_finalize;
+  G_OBJECT_CLASS(klass)->finalize = ulectern_scaled_finalize;
 }
 
-static void ulaude_scaled_init(UlaudeScaled *self G_GNUC_UNUSED)
+static void ulectern_scaled_init(UlecternScaled *self G_GNUC_UNUSED)
 {
 }
 
 static GdkPaintable *scaled_new(GdkTexture *texture)
 {
-  UlaudeScaled *scaled = g_object_new(ULAUDE_TYPE_SCALED, NULL);
+  UlecternScaled *scaled = g_object_new(ULECTERN_TYPE_SCALED, NULL);
 
   scaled->texture = texture;
   return GDK_PAINTABLE(scaled);
@@ -326,7 +326,7 @@ static void on_picture_click(GtkGestureClick *gesture, int n_press G_GNUC_UNUSED
                              double y G_GNUC_UNUSED, Preview *p)
 {
   GtkWidget *picture = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
-  char *url = g_strdup(g_object_get_data(G_OBJECT(picture), "ulaude-href")); /* following it may free the picture */
+  char *url = g_strdup(g_object_get_data(G_OBJECT(picture), "u-lectern-href")); /* following it may free the picture */
 
   preview_follow(p, url);
   g_free(url);
@@ -336,14 +336,14 @@ GtkWidget *preview_picture_new(Preview *p, GdkPaintable *paintable, int width, c
 {
   GtkWidget *picture = gtk_picture_new_for_paintable(paintable);
 
-  g_object_set_data(G_OBJECT(picture), "ulaude-width",
+  g_object_set_data(G_OBJECT(picture), "u-lectern-width",
                     GINT_TO_POINTER(width > 0 ? width : gdk_paintable_get_intrinsic_width(paintable)));
   gtk_picture_set_content_fit(GTK_PICTURE(picture), GTK_CONTENT_FIT_CONTAIN);
   if (title && *title)
     gtk_widget_set_tooltip_text(picture, title);
   if (href && *href) { /* an image inside a link (a badge): clicking it follows the link */
     GtkGesture *click = gtk_gesture_click_new();
-    g_object_set_data_full(G_OBJECT(picture), "ulaude-href", g_strdup(href), g_free);
+    g_object_set_data_full(G_OBJECT(picture), "u-lectern-href", g_strdup(href), g_free);
     g_signal_connect(click, "released", G_CALLBACK(on_picture_click), p);
     gtk_widget_add_controller(picture, GTK_EVENT_CONTROLLER(click));
     gtk_widget_set_cursor_from_name(picture, "pointer");

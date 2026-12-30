@@ -10,7 +10,7 @@
 #include <string.h>
 
 #define SUBCLASS_ID 0x74636f64 /* "tcod" */
-#define HOOKED "ulaude-snap"
+#define HOOKED "u-lectern-snap"
 
 static UINT move_message;     /* posted to the window: Windows' move starts from its own message loop */
 static UINT maximize_message; /* posted: the window filled the screen without being maximized */
@@ -501,10 +501,10 @@ void win32_snap_init(void)
 {
   if (move_message)
     return;
-  move_message = RegisterWindowMessageW(L"UlaudeSnapMove");
-  maximize_message = RegisterWindowMessageW(L"UlaudeSnapMaximize");
-  settle_message = RegisterWindowMessageW(L"UlaudeSnapSettle");
-  hold_message = RegisterWindowMessageW(L"UlaudeSnapHold");
+  move_message = RegisterWindowMessageW(L"UlecternSnapMove");
+  maximize_message = RegisterWindowMessageW(L"UlecternSnapMaximize");
+  settle_message = RegisterWindowMessageW(L"UlecternSnapSettle");
+  hold_message = RegisterWindowMessageW(L"UlecternSnapHold");
   scale_text((int)GetDpiForSystem()); /* the main screen's; each window says its own once it is there */
   g_signal_add_emission_hook(g_signal_lookup("realize", GTK_TYPE_WIDGET), 0, on_realize, NULL, NULL);
 }

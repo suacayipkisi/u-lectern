@@ -101,7 +101,7 @@ static void test_no_overwrite(void)
 int main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
-  dir = g_dir_make_tmp("ulaude-vault-XXXXXX", NULL);
+  dir = g_dir_make_tmp("u-lectern-vault-XXXXXX", NULL);
   key_path = g_build_filename(dir, "key", NULL);
   g_assert_true(vault_keys_create(key_path, "pass ş", NULL));
   g_assert_true(vault_keys_unlock(key_path, "pass ş", &keys, NULL));

@@ -11,13 +11,13 @@
 #include <string.h>
 
 #define FIRST_BUDGET 120000 /* bytes of messages shown when a long conversation is opened */
-#define EARLIER_LINK "ulaude:earlier"
+#define EARLIER_LINK "u-lectern:earlier"
 
 static const char *const css =
-    ".ulaude-preview, .ulaude-preview text { background: var(--ul-panel); color: var(--ul-fg); }"
+    ".u-lectern-preview, .u-lectern-preview text { background: var(--ul-panel); color: var(--ul-fg); }"
     /* the selection is drawn below the text (view.c's draw_selection), as one band across the column */
-    ".ulaude-preview text selection { background: transparent; color: inherit; }"
-    ".ulaude-preview .ulaude-copy-code { min-width: 24px; min-height: 24px; padding: 2px; border-radius: 6px;"
+    ".u-lectern-preview text selection { background: transparent; color: inherit; }"
+    ".u-lectern-preview .u-lectern-copy-code { min-width: 24px; min-height: 24px; padding: 2px; border-radius: 6px;"
     "  background: var(--ul-raised); border: 1px solid var(--ul-border); }";
 
 static GPtrArray *previews; /* Preview *, while their widgets are there */
@@ -547,7 +547,7 @@ Preview *preview_new(App *app, const char *dir, GtkWidget **widget)
   gtk_text_view_set_right_margin(p->view, MARGIN);
   gtk_text_view_set_top_margin(p->view, 16);
   gtk_text_view_set_bottom_margin(p->view, 24);
-  gtk_widget_add_css_class(GTK_WIDGET(p->view), "ulaude-preview");
+  gtk_widget_add_css_class(GTK_WIDGET(p->view), "u-lectern-preview");
   /* Nothing is wider than the view (code blocks wrap, images and tables are sized to it), but
    * GtkTextView measures lines with a hanging indent (list items) a few pixels too wide: no
    * horizontal scrollbar for those. EXTERNAL, not NEVER, which would make the view's width the

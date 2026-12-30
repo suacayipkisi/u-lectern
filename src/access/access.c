@@ -55,10 +55,10 @@ void access_free(gpointer data)
   g_free(entry);
 }
 
-/* The user's own list of paths that matter: one a line in ~/.config/ulaude/watch.txt, # for a comment. */
+/* The user's own list of paths that matter: one a line in ~/.config/u-lectern/watch.txt, # for a comment. */
 static char **read_watched(const char *home)
 {
-  char *path = g_build_filename(g_get_user_config_dir(), ULAUDE_NAME, "watch.txt", NULL), *text = NULL;
+  char *path = g_build_filename(g_get_user_config_dir(), ULECTERN_NAME, "watch.txt", NULL), *text = NULL;
   GPtrArray *paths = g_ptr_array_new();
 
   if (g_file_get_contents(path, &text, NULL, NULL)) {

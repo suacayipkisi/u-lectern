@@ -55,10 +55,10 @@ void terminal_run(Terminal *t, const char *folder, char **argv, const char *sock
 {
   char **env = g_get_environ();
 
-  env = g_environ_setenv(env, "ULAUDE_SOCKET", socket, TRUE);
+  env = g_environ_setenv(env, "ULECTERN_SOCKET", socket, TRUE);
   env = g_environ_setenv(env, "TERM", "xterm-256color", TRUE);
   env = g_environ_setenv(env, "COLORTERM", "truecolor", TRUE);
-  /* the terminal ulaude was started from is not this one */
+  /* the terminal U-Lectern was started from is not this one */
   static const char *const others[] = { "TERM_PROGRAM",
                                         "TERM_PROGRAM_VERSION",
                                         "KITTY_WINDOW_ID",
@@ -176,7 +176,7 @@ Terminal *terminal_new(App *app, const TerminalFuncs *funcs, gpointer data, GtkW
   t->funcs = *funcs;
   t->data = data;
   t->vte = VTE_TERMINAL(vte_terminal_new());
-  gtk_widget_add_css_class(GTK_WIDGET(t->vte), "ulaude-terminal");
+  gtk_widget_add_css_class(GTK_WIDGET(t->vte), "u-lectern-terminal");
   terminal_restyle(t);
   vte_terminal_set_scrollback_lines(t->vte, 20000);
   vte_terminal_set_mouse_autohide(t->vte, TRUE);

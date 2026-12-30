@@ -138,7 +138,7 @@ static void test_watch(void)
 
 int main(int argc, char **argv)
 {
-  char *home = g_dir_make_tmp("ulaude-XXXXXX", NULL), *data = g_build_filename(home, "data", NULL);
+  char *home = g_dir_make_tmp("u-lectern-XXXXXX", NULL), *data = g_build_filename(home, "data", NULL);
 
   g_setenv("HOME", home, TRUE);
   g_setenv("XDG_CONFIG_HOME", home, TRUE);

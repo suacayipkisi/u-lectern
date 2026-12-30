@@ -11,13 +11,13 @@
 - Linked: GTK 4, GtkSourceView 5, VTE (Linux), json-glib (LGPL), md4c (MIT), OpenSSL (Apache-2.0), libvterm (MIT,
   Windows).
 
-ulaude is not made by Anthropic. It runs the `claude` program you installed and changes nothing in it.
+U-Lectern is not made by Anthropic. It runs the `claude` program you installed and changes nothing in it.
 
 ## Color themes
 
 `src/ui/palette.c` and `styles/` use the color values of these themes:
 
-| Theme in ulaude | From | Copyright | License |
+| Theme in U-Lectern | From | Copyright | License |
 |---|---|---|---|
 | Dark Classic, Light Classic | [microsoft/vscode](https://github.com/microsoft/vscode) (its default themes) | Copyright (c) 2015 - present Microsoft Corporation | MIT |
 | Dracula | [dracula/dracula-theme](https://github.com/dracula/dracula-theme) | Copyright (c) 2023 Dracula Theme | MIT |
@@ -35,7 +35,7 @@ ulaude is not made by Anthropic. It runs the `claude` program you installed and 
 | Kanagawa | [rebelot/kanagawa.nvim](https://github.com/rebelot/kanagawa.nvim) | Copyright (c) 2021 Tommaso Laurenzi | MIT |
 | Monokai | Monokai by Wimer Hazenberg ([monokai.nl](https://monokai.nl)) | Wimer Hazenberg | no license published for the original scheme; credited here |
 
-The theme names belong to their authors; ulaude is not affiliated with or endorsed by them.
+The theme names belong to their authors; U-Lectern is not affiliated with or endorsed by them.
 
 ## MIT License
 

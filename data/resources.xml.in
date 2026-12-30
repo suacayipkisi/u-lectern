@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/io/github/suacayipkisi/ulaude/icons">
+  <gresource prefix="/io/github/suacayipkisi/ulectern/icons">
 @ICON_FILES@  </gresource>
-  <gresource prefix="/io/github/suacayipkisi/ulaude">
+  <gresource prefix="/io/github/suacayipkisi/ulectern">
     <file alias="dark-classic.xml">styles/dark-classic.xml</file>
     <file alias="InterVariable.ttf">data/InterVariable.ttf</file>
   </gresource>

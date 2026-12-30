@@ -2,7 +2,7 @@
 
 `src/access/vault.c` writes and reads it. All numbers are little-endian. The primitives are OpenSSL's.
 
-## Key file: `~/.config/ulaude/access.key` (104 bytes)
+## Key file: `~/.config/u-lectern/access.key` (104 bytes)
 
 | Bytes | What |
 |---|---|
@@ -14,7 +14,7 @@
 The sealing key is `scrypt(passphrase, salt, N = 2^17, r = 8, p = 1)`. Unlocking also checks that the public key
 belongs to the private one.
 
-## Log: `~/.local/share/ulaude/<session>.ulog`
+## Log: `~/.local/share/u-lectern/<session>.ulog`
 
 A header of 24 bytes (`ULOG`, 1, 0, 0, 0, then a random 16-byte file id), then entries:
 
@@ -27,7 +27,7 @@ A header of 24 bytes (`ULOG`, 1, 0, 0, 0, then a random 16-byte file id), then e
 
 **Entry key** = `HKDF-SHA256(secret = X25519(one-time, log key), salt = one-time public | log public,
 info = "ulog1" | file id | entry number)`. The nonce is zero: each key seals one text. The one-time private key is
-wiped after use, so ulaude cannot read back what it wrote.
+wiped after use, so U-Lectern cannot read back what it wrote.
 
 **HMAC** covers the previous entry's HMAC and this entry's bytes. After each entry its key becomes
 `SHA256("next" | key)`. Entry 0 uses a zero key and holds the first real HMAC key as its text, so a reader with the
@@ -40,6 +40,6 @@ A session that goes on in another run gets a new file (`<session>.2.ulog`): an o
 
 ## Checking one
 
-    ulaude --access-export file.ulog > entries.jsonl
+    u-lectern --access-export file.ulog > entries.jsonl
 
 Status 0: whole and unchanged. 1: changed, cut, or never closed. 2: not read.

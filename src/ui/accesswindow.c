@@ -5,21 +5,21 @@
 #include <string.h>
 
 /* A row: an entry of the running session's log, or of a saved one. */
-#define ULAUDE_TYPE_ROW (ulaude_row_get_type())
-G_DECLARE_FINAL_TYPE(UlaudeRow, ulaude_row, ULAUDE, ROW, GObject)
+#define ULECTERN_TYPE_ROW (ulectern_row_get_type())
+G_DECLARE_FINAL_TYPE(UlecternRow, ulectern_row, ULECTERN, ROW, GObject)
 
-struct _UlaudeRow {
+struct _UlecternRow {
   GObject parent;
   const Access *entry;
 };
 
-G_DEFINE_FINAL_TYPE(UlaudeRow, ulaude_row, G_TYPE_OBJECT)
+G_DEFINE_FINAL_TYPE(UlecternRow, ulectern_row, G_TYPE_OBJECT)
 
-static void ulaude_row_class_init(UlaudeRowClass *klass G_GNUC_UNUSED)
+static void ulectern_row_class_init(UlecternRowClass *klass G_GNUC_UNUSED)
 {
 }
 
-static void ulaude_row_init(UlaudeRow *self G_GNUC_UNUSED)
+static void ulectern_row_init(UlecternRow *self G_GNUC_UNUSED)
 {
 }
 
@@ -39,9 +39,9 @@ struct AccessWindow {
   char *saved_state; /* whether it is intact */
 };
 
-static UlaudeRow *row_new(const Access *entry)
+static UlecternRow *row_new(const Access *entry)
 {
-  UlaudeRow *row = g_object_new(ULAUDE_TYPE_ROW, NULL);
+  UlecternRow *row = g_object_new(ULECTERN_TYPE_ROW, NULL);
 
   row->entry = entry;
   return row;
@@ -123,7 +123,7 @@ static void update_texts(AccessWindow *w)
 
 static void show_detail(AccessWindow *w)
 {
-  UlaudeRow *row = gtk_single_selection_get_selected_item(w->selection);
+  UlecternRow *row = gtk_single_selection_get_selected_item(w->selection);
   GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w->detail));
   GString *text = g_string_new(NULL);
 
@@ -160,7 +160,7 @@ static gboolean is_shown(gpointer item, gpointer data)
 {
   static const char *const files[] = { "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep", NULL };
   AccessWindow *w = data;
-  const Access *entry = ULAUDE_ROW(item)->entry;
+  const Access *entry = ULECTERN_ROW(item)->entry;
   const char *search = gtk_editable_get_text(GTK_EDITABLE(w->search));
 
   switch (w->show) {
@@ -199,7 +199,7 @@ static void fill(AccessWindow *w)
 
   g_list_store_remove_all(w->rows);
   for (guint i = entries->len; i-- > 0;) {
-    UlaudeRow *row = row_new(g_ptr_array_index(entries, i));
+    UlecternRow *row = row_new(g_ptr_array_index(entries, i));
     g_list_store_append(w->rows, row);
     g_object_unref(row);
   }
@@ -224,7 +224,7 @@ static void on_setup(GtkSignalListItemFactory *factory G_GNUC_UNUSED, GtkListIte
 static void on_bind(GtkSignalListItemFactory *factory G_GNUC_UNUSED, GtkListItem *item, gpointer column)
 {
   GtkLabel *label = GTK_LABEL(gtk_list_item_get_child(item));
-  const Access *entry = ULAUDE_ROW(gtk_list_item_get_item(item))->entry;
+  const Access *entry = ULECTERN_ROW(gtk_list_item_get_item(item))->entry;
   char buffer[400], *text = NULL;
 
   switch ((Column)GPOINTER_TO_INT(column)) {
@@ -348,7 +348,7 @@ static void ask_passphrase(AccessWindow *w, const char *path)
   gtk_window_set_transient_for(GTK_WINDOW(ask->dialog), GTK_WINDOW(w->window));
   gtk_window_set_modal(GTK_WINDOW(ask->dialog), TRUE);
   gtk_window_set_resizable(GTK_WINDOW(ask->dialog), FALSE);
-  gtk_widget_add_css_class(ask->dialog, "ulaude-dialog");
+  gtk_widget_add_css_class(ask->dialog, "u-lectern-dialog");
   g_object_set_data_full(G_OBJECT(ask->dialog), "ask", ask, ask_free);
   gtk_label_set_wrap(GTK_LABEL(note), TRUE);
   gtk_label_set_max_width_chars(GTK_LABEL(note), 46);
@@ -490,7 +490,7 @@ static GtkWidget *make_top(AccessWindow *w)
   gtk_widget_set_margin_end(saved, 6);
   gtk_box_append(GTK_BOX(bar), saved);
   w->search = gtk_entry_new();
-  gtk_entry_set_icon_from_icon_name(GTK_ENTRY(w->search), GTK_ENTRY_ICON_PRIMARY, "ulaude-search-symbolic");
+  gtk_entry_set_icon_from_icon_name(GTK_ENTRY(w->search), GTK_ENTRY_ICON_PRIMARY, "u-lectern-search-symbolic");
   gtk_entry_set_placeholder_text(GTK_ENTRY(w->search), "Search");
   gtk_editable_set_width_chars(GTK_EDITABLE(w->search), 22);
   g_signal_connect_swapped(w->search, "changed", G_CALLBACK(refilter), w);
@@ -539,11 +539,11 @@ AccessWindow *access_window_new(App *app, AccessLog *log, Store *store)
   gtk_window_set_default_size(GTK_WINDOW(w->window), 940, 600);
   gtk_window_set_transient_for(GTK_WINDOW(w->window), app->window);
   gtk_window_set_hide_on_close(GTK_WINDOW(w->window), TRUE);
-  gtk_widget_add_css_class(w->window, "ulaude-dialog");
-  gtk_widget_add_css_class(w->window, "ulaude-access");
+  gtk_widget_add_css_class(w->window, "u-lectern-dialog");
+  gtk_widget_add_css_class(w->window, "u-lectern-access");
 
   GtkWidget *top = make_top(w);
-  w->rows = g_list_store_new(ULAUDE_TYPE_ROW);
+  w->rows = g_list_store_new(ULECTERN_TYPE_ROW);
   w->filter = GTK_FILTER(gtk_custom_filter_new(is_shown, w, NULL));
   GtkFilterListModel *shown = gtk_filter_list_model_new(G_LIST_MODEL(g_object_ref(w->rows)), w->filter);
   w->selection = gtk_single_selection_new(G_LIST_MODEL(shown));
@@ -560,7 +560,7 @@ AccessWindow *access_window_new(App *app, AccessLog *log, Store *store)
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), w->list);
   gtk_widget_set_vexpand(scrolled, TRUE);
   w->empty = gtk_label_new(NULL);
-  gtk_widget_add_css_class(w->empty, "ulaude-empty");
+  gtk_widget_add_css_class(w->empty, "u-lectern-empty");
   gtk_widget_set_can_target(w->empty, FALSE);
   gtk_overlay_set_child(GTK_OVERLAY(over), scrolled);
   gtk_overlay_add_overlay(GTK_OVERLAY(over), w->empty);
@@ -618,10 +618,10 @@ void access_window_update(AccessWindow *w, const Access *entry)
     return;
   }
   for (guint i = 0; i < g_list_model_get_n_items(G_LIST_MODEL(w->rows)); i++) { /* a changed one is near the top */
-    UlaudeRow *row = g_list_model_get_item(G_LIST_MODEL(w->rows), i);
+    UlecternRow *row = g_list_model_get_item(G_LIST_MODEL(w->rows), i);
     gboolean same = row->entry == entry;
     if (same) {
-      UlaudeRow *again = row_new(entry);
+      UlecternRow *again = row_new(entry);
       gboolean selected = gtk_single_selection_get_selected_item(w->selection) == row;
       g_list_store_splice(w->rows, i, 1, (gpointer *)&again, 1);
       for (guint k = 0; selected && k < g_list_model_get_n_items(G_LIST_MODEL(w->selection)); k++) {
@@ -638,7 +638,7 @@ void access_window_update(AccessWindow *w, const Access *entry)
       return;
     }
   }
-  UlaudeRow *row = row_new(entry);
+  UlecternRow *row = row_new(entry);
   g_list_store_insert(w->rows, 0, row);
   g_object_unref(row);
   update_texts(w);

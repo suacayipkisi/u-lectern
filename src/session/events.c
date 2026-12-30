@@ -18,7 +18,7 @@ struct Events {
 };
 
 /* The hooks a session gets. MessageDisplay is waited for by Claude Code before it shows each piece of an
- * answer, so none of them may take long: ulaude-hook only passes the event on. */
+ * answer, so none of them may take long: u-lectern-hook only passes the event on. */
 static const char *const names[] = {
   "SessionStart", "SessionEnd",           "UserPromptSubmit",   "MessageDisplay",   "Stop",          "PreToolUse",
   "PostToolUse",  "PermissionRequest",    "PostToolUseFailure", "PermissionDenied", "SubagentStart", "SubagentStop",
@@ -131,7 +131,7 @@ Events *events_new(EventFunc func, gpointer data, GError **error)
 #else
   const char *base = g_get_user_runtime_dir();
 #endif
-  char *template = g_build_filename(base, "ulaude-XXXXXX", NULL);
+  char *template = g_build_filename(base, "u-lectern-XXXXXX", NULL);
 
   events->func = func;
   events->data = data;

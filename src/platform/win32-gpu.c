@@ -109,8 +109,8 @@ static gboolean on_map(GSignalInvocationHint *hint G_GNUC_UNUSED, guint n, const
   if (!GTK_IS_NATIVE(widget))
     return TRUE;
   set_corners(GTK_NATIVE(widget));
-  if (GTK_IS_WINDOW(widget) && !g_object_get_data(widget, "ulaude-corners")) {
-    g_object_set_data(widget, "ulaude-corners", GINT_TO_POINTER(TRUE));
+  if (GTK_IS_WINDOW(widget) && !g_object_get_data(widget, "u-lectern-corners")) {
+    g_object_set_data(widget, "u-lectern-corners", GINT_TO_POINTER(TRUE));
     g_signal_connect(widget, "notify::maximized", G_CALLBACK(on_window_state), NULL);
     g_signal_connect(widget, "notify::fullscreened", G_CALLBACK(on_window_state), NULL);
   }

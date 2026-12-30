@@ -16,12 +16,12 @@
 #include <string.h>
 
 #ifdef G_OS_WIN32
-#define HOOK_NAME "ulaude-hook.exe"
+#define HOOK_NAME "u-lectern-hook.exe"
 #else
-#define HOOK_NAME "ulaude-hook"
+#define HOOK_NAME "u-lectern-hook"
 #endif
 
-/* The only words ulaude itself ever sends to Claude; short, as every request carries them. A conversation that goes
+/* The only words U-Lectern itself ever sends to Claude; short, as every request carries them. A conversation that goes
  * on is told once: Claude Code keeps the system prompt it began with, and its older answers set an example. */
 #define MATH_PROMPT "Math is rendered: write it as LaTeX in $...$ or, on its own line, $$...$$, not as Unicode or code."
 #define MATH_PROMPT_RESUMED                                                                                            \
@@ -46,12 +46,12 @@ typedef struct {
 
 /* Claude Code ------------------------------------------------------------------------------------ */
 
-/* ulaude-hook: beside the program (as built, and on Windows), else in PATH or libexec. */
+/* u-lectern-hook: beside the program (as built, and on Windows), else in PATH or libexec. */
 static char *find_hook(void)
 {
   char *self = g_file_read_link("/proc/self/exe", NULL), *dir = self ? g_path_get_dirname(self) : g_strdup(".");
   g_free(self);
-  static const char *const places[] = { HOOK_NAME, "bin/" HOOK_NAME, "../libexec/ulaude/" HOOK_NAME };
+  static const char *const places[] = { HOOK_NAME, "bin/" HOOK_NAME, "../libexec/u-lectern/" HOOK_NAME };
   char *found = NULL;
 
   for (gsize i = 0; i < G_N_ELEMENTS(places) && !found; i++) {
@@ -119,7 +119,7 @@ static void run_claude(Window *w)
   }
   g_ptr_array_add(argv, NULL);
   if (!settings)
-    show_bar(w, "ulaude-hook was not found: the answers and the access list stay empty.");
+    show_bar(w, "u-lectern-hook was not found: the answers and the access list stay empty.");
   terminal_run(w->terminal, w->folder, (char **)argv->pdata, events_path(w->events));
   g_ptr_array_unref(argv);
   g_free(hook);
@@ -298,11 +298,11 @@ static void own_controls(GtkWidget *widget, gboolean maximized)
     GtkWidget *button = gtk_widget_get_parent(child);
     const char *name = NULL;
     if (GTK_IS_IMAGE(child) && gtk_widget_has_css_class(button, "minimize"))
-      name = "ulaude-window-minimize-symbolic";
+      name = "u-lectern-window-minimize-symbolic";
     else if (GTK_IS_IMAGE(child) && gtk_widget_has_css_class(button, "maximize"))
-      name = maximized ? "ulaude-window-restore-symbolic" : "ulaude-window-maximize-symbolic";
+      name = maximized ? "u-lectern-window-restore-symbolic" : "u-lectern-window-maximize-symbolic";
     else if (GTK_IS_IMAGE(child) && gtk_widget_has_css_class(button, "close"))
-      name = "ulaude-window-close-symbolic";
+      name = "u-lectern-window-close-symbolic";
     if (name && g_strcmp0(gtk_image_get_icon_name(GTK_IMAGE(child)), name) != 0)
       gtk_image_set_from_icon_name(GTK_IMAGE(child), name);
     own_controls(child, maximized);
@@ -345,17 +345,19 @@ static GtkWidget *make_header(Window *w)
   g_free(parent);
   g_free(name);
 
-  GtkWidget *answers = icon_button(gtk_toggle_button_new(), "ulaude-sidebar-right-symbolic", "Answers (Ctrl+Shift+B)");
+  GtkWidget *answers =
+      icon_button(gtk_toggle_button_new(), "u-lectern-sidebar-right-symbolic", "Answers (Ctrl+Shift+B)");
   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(answers), TRUE);
   g_signal_connect(answers, "toggled", G_CALLBACK(on_toggle_answers), w);
   g_object_set_data(G_OBJECT(w->app.window), "answers-toggle", answers);
 
   GtkWidget *settings = gtk_menu_button_new();
-  gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(settings), "ulaude-settings-symbolic");
+  gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(settings), "u-lectern-settings-symbolic");
   gtk_widget_set_tooltip_text(settings, "Settings");
   gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), settings_popover(&w->app, on_settings, w));
 
-  GtkWidget *access = icon_button(gtk_button_new(), "ulaude-access-symbolic", "Access: what Claude did (Ctrl+Shift+A)");
+  GtkWidget *access =
+      icon_button(gtk_button_new(), "u-lectern-access-symbolic", "Access: what Claude did (Ctrl+Shift+A)");
   GtkWidget *over = gtk_overlay_new();
   w->mark = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_add_css_class(w->mark, "new-mark");
@@ -371,7 +373,7 @@ static GtkWidget *make_header(Window *w)
   GtkWidget *popover = gtk_popover_new(), *past = conversations_new(w->folder, on_past, w);
   gtk_widget_set_size_request(past, 460, 420);
   gtk_popover_set_child(GTK_POPOVER(popover), past);
-  gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(w->history), "ulaude-history-symbolic");
+  gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(w->history), "u-lectern-history-symbolic");
   gtk_widget_set_tooltip_text(w->history, "Past conversations (Ctrl+Shift+H)");
   gtk_menu_button_set_popover(GTK_MENU_BUTTON(w->history), popover);
   gtk_menu_button_set_create_popup_func(GTK_MENU_BUTTON(w->history), on_history, w, NULL);
@@ -412,7 +414,7 @@ static GtkWidget *make_bar(Window *w)
 
   w->bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
   w->bar_text = gtk_label_new(NULL);
-  gtk_widget_add_css_class(w->bar, "ulaude-bar");
+  gtk_widget_add_css_class(w->bar, "u-lectern-bar");
   gtk_label_set_xalign(GTK_LABEL(w->bar_text), 0);
   gtk_label_set_wrap(GTK_LABEL(w->bar_text), TRUE);
   gtk_widget_set_hexpand(w->bar_text, TRUE);
@@ -437,7 +439,7 @@ void window_new(GtkApplication *application, const char *folder, char **args)
   settings_load(&w->app);
   style_init(&w->app);
   w->app.window = GTK_WINDOW(gtk_application_window_new(application));
-  char *name = g_path_get_basename(folder), *title = g_strdup_printf("%s – ulaude", name);
+  char *name = g_path_get_basename(folder), *title = g_strdup_printf("%s – U-Lectern", name);
   gtk_window_set_title(w->app.window, title);
   g_free(title);
   g_free(name);
@@ -447,11 +449,11 @@ void window_new(GtkApplication *application, const char *folder, char **args)
   w->terminal = terminal_new(&w->app, &funcs, w, &w->terminal_widget);
   gtk_box_append(GTK_BOX(left), w->terminal_widget);
   gtk_box_append(GTK_BOX(left), make_bar(w));
-  gtk_widget_add_css_class(left, "ulaude-panel");
+  gtk_widget_add_css_class(left, "u-lectern-panel");
   w->preview = preview_new(&w->app, folder, &w->answers);
   w->conversation = conversation_new(w->preview);
   w->hint = gtk_label_new("Answers show here with their formulas.");
-  gtk_widget_add_css_class(w->hint, "ulaude-empty");
+  gtk_widget_add_css_class(w->hint, "u-lectern-empty");
   gtk_label_set_wrap(GTK_LABEL(w->hint), TRUE);
   gtk_label_set_justify(GTK_LABEL(w->hint), GTK_JUSTIFY_CENTER);
   gtk_label_set_max_width_chars(GTK_LABEL(w->hint), 44);

@@ -1,4 +1,4 @@
-/* The fake claude for Windows (Wine): sends a few events through ulaude-hook.exe, whose path it is given.
+/* The fake claude for Windows (Wine): sends a few events through u-lectern-hook.exe, whose path it is given.
  *   x86_64-w64-mingw32-gcc tests/fake/claude_win.c -o claude.exe */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +23,7 @@ int main(int argc, char **argv)
 
   for (int i = 0; i < argc; i++)
     printf("%d: %s\n", i, argv[i]);
-  printf("\x1b[1;32mcolors\x1b[0m socket %s\n", getenv("ULAUDE_SOCKET"));
+  printf("\x1b[1;32mcolors\x1b[0m socket %s\n", getenv("ULECTERN_SOCKET"));
   fflush(stdout);
   if (hook) {
     send_event(hook, "SessionStart", "\"source\":\"startup\"");

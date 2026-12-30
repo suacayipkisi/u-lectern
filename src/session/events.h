@@ -1,5 +1,5 @@
 /*
- * What Claude Code reports through its hooks: a Unix socket of this window's own, which ulaude-hook writes
+ * What Claude Code reports through its hooks: a Unix socket of this window's own, which u-lectern-hook writes
  * each event's JSON to, one per connection. GLib, GIO and json-glib only.
  */
 #pragma once
@@ -15,10 +15,10 @@ typedef void (*EventFunc)(const char *name, JsonObject *event, gpointer data);
 Events *events_new(EventFunc func, gpointer data, GError **error);
 void events_free(Events *events);
 
-/* The socket's path, for $ULAUDE_SOCKET. */
+/* The socket's path, for $ULECTERN_SOCKET. */
 const char *events_path(Events *events);
 
-/* The settings that add the hooks to a session (claude --settings): hook is ulaude-hook's path; user, the
+/* The settings that add the hooks to a session (claude --settings): hook is u-lectern-hook's path; user, the
  * JSON or the file the user gave --settings themselves (or NULL), whose settings are kept. tell_resumed: told to
  * Claude once when an earlier conversation goes on (or NULL), as that keeps the system prompt it began with. */
 char *events_settings(const char *hook, const char *user, const char *tell_resumed);

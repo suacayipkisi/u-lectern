@@ -14,8 +14,9 @@ static const double heading_scale[] = { 1.85, 1.45, 1.25, 1.1, 1.0, 0.9 };
 
 /* GitHub's alerts: note, tip, important, warning, caution. */
 static const PalColor alert_colors[] = { PAL_INFO, PAL_GIT_ADDED, PAL_ACCENT, PAL_WARNING, PAL_ERROR };
-static const char *const alert_icons[] = { "ulaude-info-symbolic", "ulaude-tip-symbolic", "ulaude-important-symbolic",
-                                           "ulaude-warning-symbolic", "ulaude-caution-symbolic" };
+static const char *const alert_icons[] = { "u-lectern-info-symbolic", "u-lectern-tip-symbolic",
+                                           "u-lectern-important-symbolic", "u-lectern-warning-symbolic",
+                                           "u-lectern-caution-symbolic" };
 
 double preview_heading_scale(int level)
 {
@@ -147,9 +148,9 @@ void preview_create_tags(GtkTextBuffer *b, const char *mono)
 /* The width an image may have in a view this wide. */
 static int image_width(GtkWidget *picture, int max_width)
 {
-  int natural = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(picture), "ulaude-width"));
+  int natural = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(picture), "u-lectern-width"));
 
-  if (g_object_get_data(G_OBJECT(picture), "ulaude-actual")) /* an image's preview at its own size */
+  if (g_object_get_data(G_OBJECT(picture), "u-lectern-actual")) /* an image's preview at its own size */
     return MAX(natural, 1);
   return max_width > 0 ? MAX(MIN(natural, max_width), 16) : 16;
 }
@@ -229,21 +230,21 @@ void preview_update_layout(Preview *p, int width)
 }
 
 /* The view subclass that centers content and adapts on any size allocation */
-#define ULAUDE_TYPE_PREVIEW_VIEW (ulaude_preview_view_get_type())
-G_DECLARE_FINAL_TYPE(UlaudePreviewView, ulaude_preview_view, ULAUDE, PREVIEW_VIEW, GtkTextView)
+#define ULECTERN_TYPE_PREVIEW_VIEW (ulectern_preview_view_get_type())
+G_DECLARE_FINAL_TYPE(UlecternPreviewView, ulectern_preview_view, ULECTERN, PREVIEW_VIEW, GtkTextView)
 
-struct _UlaudePreviewView {
+struct _UlecternPreviewView {
   GtkTextView parent;
   Preview *preview;
 };
 
-G_DEFINE_FINAL_TYPE(UlaudePreviewView, ulaude_preview_view, GTK_TYPE_TEXT_VIEW)
+G_DEFINE_FINAL_TYPE(UlecternPreviewView, ulectern_preview_view, GTK_TYPE_TEXT_VIEW)
 
-static void ulaude_preview_view_size_allocate(GtkWidget *widget, int width, int height, int baseline)
+static void ulectern_preview_view_size_allocate(GtkWidget *widget, int width, int height, int baseline)
 {
-  UlaudePreviewView *self = ULAUDE_PREVIEW_VIEW(widget);
+  UlecternPreviewView *self = ULECTERN_PREVIEW_VIEW(widget);
 
-  GTK_WIDGET_CLASS(ulaude_preview_view_parent_class)->size_allocate(widget, width, height, baseline);
+  GTK_WIDGET_CLASS(ulectern_preview_view_parent_class)->size_allocate(widget, width, height, baseline);
 
   if (self->preview && width > 0 && width != self->preview->width) {
     preview_update_layout(self->preview, width);
@@ -350,7 +351,7 @@ static void draw_blocks(GtkTextView *view, Preview *p, GtkSnapshot *snapshot, in
       case BLOCK_HR: fill(snapshot, &hr, left, (top + bottom) / 2 - 1, right - left, 2, 0); break;
       case BLOCK_TASK:
         draw_icon(view, block->start, TRUE,
-                  block->alert ? "ulaude-checkbox-checked-symbolic" : "ulaude-checkbox-symbolic",
+                  block->alert ? "u-lectern-checkbox-checked-symbolic" : "u-lectern-checkbox-symbolic",
                   palette_rgba(block->alert ? PAL_ACCENT : PAL_FG_DIM), snapshot);
         break;
     }
@@ -657,9 +658,9 @@ void preview_hover_code(Preview *p, double x, double y)
     return;
   }
   if (!p->copy_button) {
-    p->copy_button = gtk_button_new_from_icon_name("ulaude-copy-symbolic");
+    p->copy_button = gtk_button_new_from_icon_name("u-lectern-copy-symbolic");
     gtk_widget_set_tooltip_text(p->copy_button, "Copy");
-    gtk_widget_add_css_class(p->copy_button, "ulaude-copy-code");
+    gtk_widget_add_css_class(p->copy_button, "u-lectern-copy-code");
     gtk_widget_set_cursor_from_name(p->copy_button, "pointer");
     g_signal_connect(p->copy_button, "clicked", G_CALLBACK(on_copy_code), p);
     gtk_text_view_add_overlay(p->view, p->copy_button, 0, 0);
@@ -670,9 +671,9 @@ void preview_hover_code(Preview *p, double x, double y)
   gtk_widget_set_visible(p->copy_button, TRUE);
 }
 
-static void ulaude_preview_view_snapshot_layer(GtkTextView *view, GtkTextViewLayer layer, GtkSnapshot *snapshot)
+static void ulectern_preview_view_snapshot_layer(GtkTextView *view, GtkTextViewLayer layer, GtkSnapshot *snapshot)
 {
-  UlaudePreviewView *self = ULAUDE_PREVIEW_VIEW(view);
+  UlecternPreviewView *self = ULECTERN_PREVIEW_VIEW(view);
 
   if (layer == GTK_TEXT_VIEW_LAYER_BELOW_TEXT && self->preview && self->preview->code_spans) {
     GdkRectangle visible;
@@ -693,23 +694,23 @@ static void ulaude_preview_view_snapshot_layer(GtkTextView *view, GtkTextViewLay
     draw_selection(view, self->preview, snapshot, &visible);
   }
 
-  if (GTK_TEXT_VIEW_CLASS(ulaude_preview_view_parent_class)->snapshot_layer)
-    GTK_TEXT_VIEW_CLASS(ulaude_preview_view_parent_class)->snapshot_layer(view, layer, snapshot);
+  if (GTK_TEXT_VIEW_CLASS(ulectern_preview_view_parent_class)->snapshot_layer)
+    GTK_TEXT_VIEW_CLASS(ulectern_preview_view_parent_class)->snapshot_layer(view, layer, snapshot);
 }
 
-static void ulaude_preview_view_class_init(UlaudePreviewViewClass *klass)
+static void ulectern_preview_view_class_init(UlecternPreviewViewClass *klass)
 {
-  GTK_WIDGET_CLASS(klass)->size_allocate = ulaude_preview_view_size_allocate;
-  GTK_TEXT_VIEW_CLASS(klass)->snapshot_layer = ulaude_preview_view_snapshot_layer;
+  GTK_WIDGET_CLASS(klass)->size_allocate = ulectern_preview_view_size_allocate;
+  GTK_TEXT_VIEW_CLASS(klass)->snapshot_layer = ulectern_preview_view_snapshot_layer;
 }
 
-static void ulaude_preview_view_init(UlaudePreviewView *self G_GNUC_UNUSED)
+static void ulectern_preview_view_init(UlecternPreviewView *self G_GNUC_UNUSED)
 {
 }
 
 GtkTextView *preview_view_new(Preview *p)
 {
-  UlaudePreviewView *view = g_object_new(ULAUDE_TYPE_PREVIEW_VIEW, "buffer", p->buffer, NULL);
+  UlecternPreviewView *view = g_object_new(ULECTERN_TYPE_PREVIEW_VIEW, "buffer", p->buffer, NULL);
 
   view->preview = p;
   return GTK_TEXT_VIEW(view);

@@ -1,5 +1,5 @@
 /*
- * ulaude [folder] [claude's arguments]: Claude Code in a terminal of its own beside its answers, their formulas
+ * u-lectern [folder] [claude's arguments]: Claude Code in a terminal of its own beside its answers, their formulas
  * set, and a list of what it did. The first argument that is a folder is where it runs; the rest is claude's.
  */
 #include "access/export.h"
@@ -83,14 +83,14 @@ int main(int argc, char **argv)
 #endif
   setlocale(LC_ALL, "");
   if (argc == 2 && strcmp(argv[1], "--version") == 0) {
-    g_print("ulaude %s\n", ULAUDE_VERSION);
+    g_print("u-lectern %s\n", ULECTERN_VERSION);
     return 0;
   }
   if (argc == 2 && strcmp(argv[1], "--help") == 0) {
     g_print(
-        "Usage: ulaude [folder] [claude's arguments]\n       ulaude --view file.md\n       ulaude --access-export file.ulog\n\n"
+        "Usage: u-lectern [folder] [claude's arguments]\n       u-lectern --view file.md\n       u-lectern --access-export file.ulog\n\n"
         "Runs Claude Code in folder (the current one) and shows its answers beside it.\n"
-        "Everything after the folder goes to claude: ulaude ~/project --resume\n");
+        "Everything after the folder goes to claude: u-lectern ~/project --resume\n");
     return 0;
   }
   if (argc == 3 && strcmp(argv[1], "--access-export") == 0)
@@ -106,7 +106,7 @@ int main(int argc, char **argv)
   options.args = first < argc ? argv + first : (char **)none;
 
   /* one process a window: a conversation that crashes takes no other with it */
-  GtkApplication *application = gtk_application_new(ULAUDE_APP_ID, G_APPLICATION_NON_UNIQUE);
+  GtkApplication *application = gtk_application_new(ULECTERN_APP_ID, G_APPLICATION_NON_UNIQUE);
   g_signal_connect(application, "activate", G_CALLBACK(on_activate), &options);
 #ifdef __linux__
   g_unix_signal_add(SIGTERM, on_quit_signal, application);

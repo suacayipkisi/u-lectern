@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=ulaude
+Name=U-Lectern
 Comment=Claude Code with its formulas set and its access listed
-Exec=ulaude %f
-Icon=io.github.suacayipkisi.ulaude
+Exec=u-lectern %f
+Icon=io.github.suacayipkisi.ulectern
 Terminal=false
 Categories=Development;GTK;
 MimeType=inode/directory;
 Keywords=claude;terminal;markdown;latex;
-StartupWMClass=io.github.suacayipkisi.ulaude
+StartupWMClass=io.github.suacayipkisi.ulectern

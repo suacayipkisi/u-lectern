@@ -6,29 +6,29 @@
 
 #include <string.h>
 
-#define ULAUDE_TYPE_PAST (ulaude_past_get_type())
-G_DECLARE_FINAL_TYPE(UlaudePast, ulaude_past, ULAUDE, PAST, GObject)
+#define ULECTERN_TYPE_PAST (ulectern_past_get_type())
+G_DECLARE_FINAL_TYPE(UlecternPast, ulectern_past, ULECTERN, PAST, GObject)
 
-struct _UlaudePast {
+struct _UlecternPast {
   GObject parent;
   GPtrArray *all; /* keeps conversation */
   const PastConversation *conversation;
 };
 
-G_DEFINE_FINAL_TYPE(UlaudePast, ulaude_past, G_TYPE_OBJECT)
+G_DEFINE_FINAL_TYPE(UlecternPast, ulectern_past, G_TYPE_OBJECT)
 
-static void ulaude_past_finalize(GObject *object)
+static void ulectern_past_finalize(GObject *object)
 {
-  g_ptr_array_unref(ULAUDE_PAST(object)->all);
-  G_OBJECT_CLASS(ulaude_past_parent_class)->finalize(object);
+  g_ptr_array_unref(ULECTERN_PAST(object)->all);
+  G_OBJECT_CLASS(ulectern_past_parent_class)->finalize(object);
 }
 
-static void ulaude_past_class_init(UlaudePastClass *klass)
+static void ulectern_past_class_init(UlecternPastClass *klass)
 {
-  G_OBJECT_CLASS(klass)->finalize = ulaude_past_finalize;
+  G_OBJECT_CLASS(klass)->finalize = ulectern_past_finalize;
 }
 
-static void ulaude_past_init(UlaudePast *self G_GNUC_UNUSED)
+static void ulectern_past_init(UlecternPast *self G_GNUC_UNUSED)
 {
 }
 
@@ -74,7 +74,7 @@ static gboolean contains(const char *text, const char *folded)
 static gboolean is_shown(gpointer item, gpointer data)
 {
   List *l = data;
-  const PastConversation *c = ULAUDE_PAST(item)->conversation;
+  const PastConversation *c = ULECTERN_PAST(item)->conversation;
   const char *search = gtk_editable_get_text(GTK_EDITABLE(l->search));
 
   if (!l->all && g_strcmp0(c->folder, l->folder) != 0)
@@ -130,7 +130,7 @@ static void on_bind(GtkSignalListItemFactory *factory G_GNUC_UNUSED, GtkListItem
 {
   List *l = data;
   GtkWidget *title = gtk_widget_get_first_child(gtk_list_item_get_child(item));
-  const PastConversation *c = ULAUDE_PAST(gtk_list_item_get_item(item))->conversation;
+  const PastConversation *c = ULECTERN_PAST(gtk_list_item_get_item(item))->conversation;
   char *when = time_text(c->time), *where = settings_short_path(c->folder);
   const char *state = g_strcmp0(c->id, l->open) == 0                ? "open here"
                       : !g_file_test(c->folder, G_FILE_TEST_IS_DIR) ? "its folder is gone"
@@ -149,7 +149,7 @@ static void on_bind(GtkSignalListItemFactory *factory G_GNUC_UNUSED, GtkListItem
 
 static void on_activate(GtkListView *view G_GNUC_UNUSED, guint position, List *l)
 {
-  UlaudePast *past = g_list_model_get_item(l->shown, position);
+  UlecternPast *past = g_list_model_get_item(l->shown, position);
 
   if (past && g_strcmp0(past->conversation->id, l->open) != 0 &&
       g_file_test(past->conversation->folder, G_FILE_TEST_IS_DIR)) /* also a double click: once */
@@ -173,7 +173,7 @@ static void on_read(GObject *source G_GNUC_UNUSED, GAsyncResult *result, gpointe
   g_clear_object(&l->reading);
   items = g_ptr_array_new_with_free_func(g_object_unref);
   for (guint i = 0; i < all->len; i++) {
-    UlaudePast *past = g_object_new(ULAUDE_TYPE_PAST, NULL);
+    UlecternPast *past = g_object_new(ULECTERN_TYPE_PAST, NULL);
     past->all = g_ptr_array_ref(all);
     past->conversation = g_ptr_array_index(all, i);
     g_ptr_array_add(items, past);
@@ -222,10 +222,10 @@ GtkWidget *conversations_new(const char *folder, ConversationFunc func, gpointer
   l->func = func;
   l->data = data;
   g_object_set_data_full(G_OBJECT(box), "list", l, list_free);
-  gtk_widget_add_css_class(box, "ulaude-conversations");
+  gtk_widget_add_css_class(box, "u-lectern-conversations");
 
   l->search = gtk_entry_new();
-  gtk_entry_set_icon_from_icon_name(GTK_ENTRY(l->search), GTK_ENTRY_ICON_PRIMARY, "ulaude-search-symbolic");
+  gtk_entry_set_icon_from_icon_name(GTK_ENTRY(l->search), GTK_ENTRY_ICON_PRIMARY, "u-lectern-search-symbolic");
   gtk_entry_set_placeholder_text(GTK_ENTRY(l->search), "Search");
   gtk_widget_set_hexpand(l->search, TRUE);
   if (folder) {
@@ -241,7 +241,7 @@ GtkWidget *conversations_new(const char *folder, ConversationFunc func, gpointer
   }
   gtk_box_append(GTK_BOX(bar), l->search);
 
-  l->store = g_list_store_new(ULAUDE_TYPE_PAST);
+  l->store = g_list_store_new(ULECTERN_TYPE_PAST);
   l->filter = GTK_FILTER(gtk_custom_filter_new(is_shown, l, NULL));
   l->shown = G_LIST_MODEL(gtk_filter_list_model_new(G_LIST_MODEL(g_object_ref(l->store)), l->filter));
   g_signal_connect(factory, "setup", G_CALLBACK(on_setup), NULL);
@@ -253,7 +253,7 @@ GtkWidget *conversations_new(const char *folder, ConversationFunc func, gpointer
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), view);
   gtk_widget_set_vexpand(scrolled, TRUE);
   l->empty = gtk_label_new(NULL);
-  gtk_widget_add_css_class(l->empty, "ulaude-empty");
+  gtk_widget_add_css_class(l->empty, "u-lectern-empty");
   gtk_widget_set_can_target(l->empty, FALSE);
   gtk_overlay_set_child(GTK_OVERLAY(over), scrolled);
   gtk_overlay_add_overlay(GTK_OVERLAY(over), l->empty);

@@ -1,9 +1,9 @@
-# ulaude
+# U-Lectern
 
 Claude Code in its own terminal, with its answers beside it: Markdown laid out, LaTeX formulas drawn. A window lists
 what Claude did, what allowed it and what it got back.
 
-The terminal runs the real `claude`, so everything it can do works as usual. ulaude listens through its hooks and
+The terminal runs the real `claude`, so everything it can do works as usual. U-Lectern listens through its hooks and
 changes none of your settings files.
 
 ## Build
@@ -18,7 +18,7 @@ Linux (Fedora names):
 As a package (Fedora):
 
     cmake -B build-rpm -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-rpm
-    (cd build-rpm && cpack) && sudo dnf install ./build-rpm/ulaude-*.rpm
+    (cd build-rpm && cpack) && sudo dnf install ./build-rpm/u-lectern-*.rpm
 
 Windows, in MSYS2's UCRT64 shell (preview: built and tried in Wine only):
 
@@ -29,8 +29,8 @@ It needs GCC 14 or newer and a recent Claude Code (tried with 2.1.358).
 
 ## Use
 
-    ulaude                          # in this folder; from the applications menu it asks for one
-    ulaude ~/project --resume       # what follows the folder goes to claude
+    u-lectern                          # in this folder; from the applications menu it asks for one
+    u-lectern ~/project --resume       # what follows the folder goes to claude
 
 | Key | |
 |---|---|
@@ -51,6 +51,6 @@ earlier conversation goes on (`MATH_PROMPT` in `src/ui/window.c`). The settings 
 ## The access record
 
 Kept in memory until you choose a passphrase in the Access window. After that each session is saved encrypted in
-`~/.local/share/ulaude/`. Read [what it protects and what it does not](docs/threat-model.md) before relying on it;
+`~/.local/share/u-lectern/`. Read [what it protects and what it does not](docs/threat-model.md) before relying on it;
 [the format](docs/ulog-format.md) is documented for reviewers. Your own paths to mark as important go in
-`~/.config/ulaude/watch.txt`, one a line.
+`~/.config/u-lectern/watch.txt`, one a line.

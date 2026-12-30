@@ -1,4 +1,4 @@
-/* Where a session's record is saved: ~/.local/share/ulaude/<session>.ulog, once the user has a passphrase. */
+/* Where a session's record is saved: ~/.local/share/u-lectern/<session>.ulog, once the user has a passphrase. */
 #pragma once
 
 #include "access/access.h"

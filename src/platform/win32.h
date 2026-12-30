@@ -63,7 +63,7 @@ char *win32_read_link(const char *path, GError **error);
 /* PATH's, else ~/.local/bin's, else the one on the PATH the registry has now. NULL when it is nowhere. */
 char *win32_find_program(const char *name);
 
-/* ulaude.exe is a GUI program (no console window opens with it). With --version or --help it writes to the console
+/* u-lectern.exe is a GUI program (no console window opens with it). With --version or --help it writes to the console
  * it was started from; otherwise it takes a console nobody sees. */
 void win32_console_init(int argc, char **argv);
 /* What GTK and GLib read as they start, each unless the user set it:

@@ -191,7 +191,7 @@ static gboolean load_keys(const char *path, guint8 file[KEY_FILE_SIZE], GError *
   if (ok)
     memcpy(file, bytes, size);
   g_free(bytes);
-  return ok || fail(error, VAULT_ERROR_FORMAT, "This is not a key file of ulaude's");
+  return ok || fail(error, VAULT_ERROR_FORMAT, "This is not a key file of U-Lectern's");
 }
 
 gboolean vault_keys_public(const char *path, guint8 public[VAULT_KEY_BYTES], GError **error)
@@ -354,7 +354,7 @@ VaultContent *vault_read(const char *path, const VaultKeys *keys, GError **error
   file = (const guint8 *)text;
   if (size < HEADER_SIZE || memcmp(file, LOG_MAGIC, MAGIC_SIZE) != 0) {
     g_free(text);
-    fail(error, VAULT_ERROR_FORMAT, "This is not a log of ulaude's");
+    fail(error, VAULT_ERROR_FORMAT, "This is not a log of U-Lectern's");
     return NULL;
   }
   content = g_new0(VaultContent, 1);

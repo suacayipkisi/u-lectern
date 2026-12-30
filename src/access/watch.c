@@ -26,7 +26,7 @@ struct Watch {
 };
 
 /* What Claude Code runs all the time for itself. */
-static const char *const own_helpers[] = { "ulaude-hook", "claude", "rg", "git", "ps", "which", "uname" };
+static const char *const own_helpers[] = { "u-lectern-hook", "claude", "rg", "git", "ps", "which", "uname" };
 
 static void process_free(gpointer data)
 {
@@ -52,7 +52,7 @@ static void on_new_process(Watch *w, int pid, const Process *process)
   if (process->reported || helper)
     return;
   char *command = procs_command(pid);
-  if (command && *command && !strstr(command, "ulaude-hook")) {
+  if (command && *command && !strstr(command, "u-lectern-hook")) {
     AccessFlags flags = rules_command(access_log_rules(w->log), command);
     /* started through /proc/self/exe: its own first argument says more than "exe" */
     char *first = g_strndup(command, strcspn(command, " ")), *name = g_path_get_basename(first);

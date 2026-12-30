@@ -13,12 +13,12 @@ struct Store {
 
 static char *key_path(void)
 {
-  return g_build_filename(g_get_user_config_dir(), ULAUDE_NAME, "access.key", NULL);
+  return g_build_filename(g_get_user_config_dir(), ULECTERN_NAME, "access.key", NULL);
 }
 
 static char *log_dir(void)
 {
-  return g_build_filename(g_get_user_data_dir(), ULAUDE_NAME, NULL);
+  return g_build_filename(g_get_user_data_dir(), ULECTERN_NAME, NULL);
 }
 
 /* The last entry of a log closed as it should be: without it the end may have been cut off. */
@@ -104,9 +104,9 @@ static gboolean open_writer(Store *store)
     store->writer = vault_writer_new(path, public, &error);
   if (store->writer) {
     char *project = g_strescape(store->project ? store->project : "", NULL);
-    char *head =
-        g_strdup_printf("{\"session\":\"%s\",\"project\":\"%s\",\"program\":\"" ULAUDE_NAME " " ULAUDE_VERSION "\"}",
-                        store->session, project);
+    char *head = g_strdup_printf("{\"session\":\"%s\",\"project\":\"%s\",\"program\":\"" ULECTERN_NAME
+                                 " " ULECTERN_VERSION "\"}",
+                                 store->session, project);
     vault_writer_add(store->writer, head, strlen(head), NULL);
     g_free(head);
     g_free(project);
@@ -189,7 +189,7 @@ GPtrArray *store_open(const char *path, const VaultKeys *keys, gboolean *intact,
   *intact = content->intact;
   *problem = g_steal_pointer(&content->problem);
   if (*intact && !ended)
-    *problem = g_strdup("it has no end mark: still open, ulaude was killed, or its end was cut off");
+    *problem = g_strdup("it has no end mark: still open, U-Lectern was killed, or its end was cut off");
   vault_content_free(content);
   return entries;
 }

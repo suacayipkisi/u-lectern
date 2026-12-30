@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs a command (default: ulaude with the fake claude) on a display, session bus and home of its own, does the
+# Runs a command (default: U-Lectern with the fake claude) on a display, session bus and home of its own, does the
 # steps, and takes all of it down again.
 #   tools/headless.sh [-e 'steps'] [-- command...]      steps: shell code; shot NAME, key KEYS, click X Y, $PID
 set -u
@@ -9,10 +9,10 @@ steps='sleep 3; shot window'
 [ "${1:-}" = -- ] && shift
 export OUT=${OUT:-$root/build/shots}
 mkdir -p "$OUT"
-work=$(mktemp -d /tmp/ulaude-test.XXXXXX)
+work=$(mktemp -d /tmp/u-lectern-test.XXXXXX)
 mkdir -p "$work/run" "$work/project"; chmod 700 "$work/run"
 printf 'int main(void)\n{\n  return 0;\n}\n' >"$work/project/main.c"
-[ $# -eq 0 ] && set -- "$root/build/ulaude" "$work/project"
+[ $# -eq 0 ] && set -- "$root/build/u-lectern" "$work/project"
 exec {fd}<> <(:)
 Xvfb -displayfd "$fd" -screen 0 1440x900x24 -nolisten tcp >/dev/null 2>&1 & xvfb=$!
 read -r -t 10 number <&"$fd"

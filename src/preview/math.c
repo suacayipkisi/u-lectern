@@ -1709,18 +1709,18 @@ static void draw_radical(cairo_t *cr, const Item *item)
 
 /* The paintable ---------------------------------------------------------------------------- */
 
-#define ULAUDE_TYPE_MATH (ulaude_math_get_type())
-G_DECLARE_FINAL_TYPE(UlaudeMath, ulaude_math, ULAUDE, MATH, GObject)
+#define ULECTERN_TYPE_MATH (ulectern_math_get_type())
+G_DECLARE_FINAL_TYPE(UlecternMath, ulectern_math, ULECTERN, MATH, GObject)
 
-struct _UlaudeMath {
+struct _UlecternMath {
   GObject parent;
   GArray *items; /* Item, from the baseline's left */
   double w, a, d, pad;
 };
 
-static void ulaude_math_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot, double width, double height)
+static void ulectern_math_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot, double width, double height)
 {
-  UlaudeMath *self = ULAUDE_MATH(paintable);
+  UlecternMath *self = ULECTERN_MATH(paintable);
   cairo_t *cr = gtk_snapshot_append_cairo(GTK_SNAPSHOT(snapshot), &GRAPHENE_RECT_INIT(0, 0, width, height));
   const GdkRGBA *fg = palette_rgba(PAL_FG);
 
@@ -1747,52 +1747,52 @@ static void ulaude_math_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot,
   cairo_destroy(cr);
 }
 
-static int ulaude_math_get_intrinsic_width(GdkPaintable *paintable)
+static int ulectern_math_get_intrinsic_width(GdkPaintable *paintable)
 {
-  UlaudeMath *self = ULAUDE_MATH(paintable);
+  UlecternMath *self = ULECTERN_MATH(paintable);
 
   return (int)ceiling(self->w + 2 * self->pad);
 }
 
-static int ulaude_math_get_intrinsic_height(GdkPaintable *paintable)
+static int ulectern_math_get_intrinsic_height(GdkPaintable *paintable)
 {
-  UlaudeMath *self = ULAUDE_MATH(paintable);
+  UlecternMath *self = ULECTERN_MATH(paintable);
 
   return (int)(ceiling(self->a) + ceiling(self->d));
 }
 
-static GdkPaintableFlags ulaude_math_get_flags(GdkPaintable *paintable G_GNUC_UNUSED)
+static GdkPaintableFlags ulectern_math_get_flags(GdkPaintable *paintable G_GNUC_UNUSED)
 {
   return GDK_PAINTABLE_STATIC_SIZE | GDK_PAINTABLE_STATIC_CONTENTS;
 }
 
-static void ulaude_math_paintable_init(GdkPaintableInterface *iface)
+static void ulectern_math_paintable_init(GdkPaintableInterface *iface)
 {
-  iface->snapshot = ulaude_math_snapshot;
-  iface->get_intrinsic_width = ulaude_math_get_intrinsic_width;
-  iface->get_intrinsic_height = ulaude_math_get_intrinsic_height;
-  iface->get_flags = ulaude_math_get_flags;
+  iface->snapshot = ulectern_math_snapshot;
+  iface->get_intrinsic_width = ulectern_math_get_intrinsic_width;
+  iface->get_intrinsic_height = ulectern_math_get_intrinsic_height;
+  iface->get_flags = ulectern_math_get_flags;
 }
 
-G_DEFINE_FINAL_TYPE_WITH_CODE(UlaudeMath, ulaude_math, G_TYPE_OBJECT,
-                              G_IMPLEMENT_INTERFACE(GDK_TYPE_PAINTABLE, ulaude_math_paintable_init))
+G_DEFINE_FINAL_TYPE_WITH_CODE(UlecternMath, ulectern_math, G_TYPE_OBJECT,
+                              G_IMPLEMENT_INTERFACE(GDK_TYPE_PAINTABLE, ulectern_math_paintable_init))
 
-static void ulaude_math_finalize(GObject *object)
+static void ulectern_math_finalize(GObject *object)
 {
-  UlaudeMath *self = ULAUDE_MATH(object);
+  UlecternMath *self = ULECTERN_MATH(object);
 
   for (guint i = 0; i < self->items->len; i++)
     g_clear_object(&g_array_index(self->items, Item, i).layout);
   g_array_free(self->items, TRUE);
-  G_OBJECT_CLASS(ulaude_math_parent_class)->finalize(object);
+  G_OBJECT_CLASS(ulectern_math_parent_class)->finalize(object);
 }
 
-static void ulaude_math_class_init(UlaudeMathClass *klass)
+static void ulectern_math_class_init(UlecternMathClass *klass)
 {
-  G_OBJECT_CLASS(klass)->finalize = ulaude_math_finalize;
+  G_OBJECT_CLASS(klass)->finalize = ulectern_math_finalize;
 }
 
-static void ulaude_math_init(UlaudeMath *self G_GNUC_UNUSED)
+static void ulectern_math_init(UlecternMath *self G_GNUC_UNUSED)
 {
 }
 
@@ -1818,7 +1818,7 @@ GdkPaintable *preview_math_new(const char *tex, gboolean display, double size, i
     return NULL;
   }
 
-  UlaudeMath *math = g_object_new(ULAUDE_TYPE_MATH, NULL);
+  UlecternMath *math = g_object_new(ULECTERN_TYPE_MATH, NULL);
   math->items = box.items;
   math->w = box.w + box.italic;
   math->a = box.a;

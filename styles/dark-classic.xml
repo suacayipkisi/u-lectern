@@ -3,7 +3,7 @@
   t-code's "Dark Classic" for GtkSourceView. Comments, control flow and type keywords are italic. clangd's semantic
   colors (functions, types, macros by meaning) come on top of these from the language server.
 -->
-<style-scheme id="ulaude-dark-classic" name="Dark Classic (t-code)" version="1.0">
+<style-scheme id="u-lectern-dark-classic" name="Dark Classic (t-code)" version="1.0">
   <author>t-code</author>
   <description>Dark Classic</description>
 

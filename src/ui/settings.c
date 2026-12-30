@@ -19,7 +19,7 @@ typedef struct {
 
 char *settings_path(const char *name)
 {
-  return g_build_filename(g_get_user_config_dir(), ULAUDE_NAME, name, NULL);
+  return g_build_filename(g_get_user_config_dir(), ULECTERN_NAME, name, NULL);
 }
 
 static double load_scale(GKeyFile *file, const char *key)
@@ -182,7 +182,7 @@ GtkWidget *settings_popover(App *app, SettingsFunc changed, gpointer data)
   pango_font_description_free(desc);
   g_signal_connect(font, "notify::font-desc", G_CALLBACK(on_font), popover);
 
-  gtk_widget_add_css_class(grid, "ulaude-settings");
+  gtk_widget_add_css_class(grid, "u-lectern-settings");
   gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
   gtk_grid_set_column_spacing(GTK_GRID(grid), 24);
   add_row(GTK_GRID(grid), 0, "Color theme", theme);

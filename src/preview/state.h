@@ -166,7 +166,7 @@ char *preview_target(const MD_ATTRIBUTE *target);
  * folder; one starting with / from the root of its git repository), or NULL. */
 char *preview_local_path(const char *dir, const char *target);
 
-/* view.c: the view (UlaudePreviewView, drawing the blocks and inline code below the text), the
+/* view.c: the view (UlecternPreviewView, drawing the blocks and inline code below the text), the
  * width the text has, and the margins, images and tables fitted to a view this wide. */
 GtkTextView *preview_view_new(Preview *p);
 int preview_content_width(Preview *p);

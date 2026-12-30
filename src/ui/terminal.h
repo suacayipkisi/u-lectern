@@ -12,7 +12,7 @@ typedef struct {
 
 Terminal *terminal_new(App *app, const TerminalFuncs *funcs, gpointer data, GtkWidget **widget);
 
-/* Runs argv in folder with $ULAUDE_SOCKET set to socket (freed: neither). */
+/* Runs argv in folder with $ULECTERN_SOCKET set to socket (freed: neither). */
 void terminal_run(Terminal *terminal, const char *folder, char **argv, const char *socket);
 
 /* The settings' font, size and colors. */

@@ -23,7 +23,7 @@ typedef enum {
   VAULT_ERROR_CRYPTO,
   VAULT_ERROR_IO,
 } VaultError;
-#define VAULT_ERROR (g_quark_from_static_string("ulaude-vault-error"))
+#define VAULT_ERROR (g_quark_from_static_string("u-lectern-vault-error"))
 
 /* Makes a key pair and saves it at path, the private half locked with passphrase (scrypt). */
 gboolean vault_keys_create(const char *path, const char *passphrase, GError **error);

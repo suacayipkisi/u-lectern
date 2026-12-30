@@ -98,14 +98,14 @@ void start_window_new(GtkApplication *application)
   app->window = GTK_WINDOW(gtk_application_window_new(application));
   gtk_window_set_title(app->window, "Open a Project");
   gtk_window_set_default_size(app->window, 520, 480);
-  gtk_widget_add_css_class(GTK_WIDGET(app->window), "ulaude-dialog");
-  gtk_widget_add_css_class(GTK_WIDGET(app->window), "ulaude-start");
+  gtk_widget_add_css_class(GTK_WIDGET(app->window), "u-lectern-dialog");
+  gtk_widget_add_css_class(GTK_WIDGET(app->window), "u-lectern-start");
   g_object_set_data(G_OBJECT(app->window), "app", app);
   g_signal_connect(app->window, "destroy", G_CALLBACK(on_destroy), app);
 
   gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
   GtkWidget *none = gtk_label_new("The projects you open are listed here.");
-  gtk_widget_add_css_class(none, "ulaude-empty");
+  gtk_widget_add_css_class(none, "u-lectern-empty");
   gtk_list_box_set_placeholder(GTK_LIST_BOX(list), none);
   for (int i = 0; recent[i]; i++)
     if (g_file_test(recent[i], G_FILE_TEST_IS_DIR))

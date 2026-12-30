@@ -594,12 +594,12 @@ void palette_init(const char *id)
 
 /* The editor's style scheme ------------------------------------------------------------------ */
 
-#define DARK_CLASSIC_SCHEME "ulaude-dark-classic" /* styles/dark-classic.xml, or the user's copy of it */
+#define DARK_CLASSIC_SCHEME "u-lectern-dark-classic" /* styles/dark-classic.xml, or the user's copy of it */
 
 /* Where the schemes made for the other themes go. */
 static char *pal_schemes_dir(void)
 {
-  return g_build_filename(g_get_user_cache_dir(), ULAUDE_NAME, "styles", NULL);
+  return g_build_filename(g_get_user_cache_dir(), ULECTERN_NAME, "styles", NULL);
 }
 
 /* styles/dark-classic.xml with the theme's colors in its <color> lines: the scheme for the theme. */
@@ -638,7 +638,8 @@ static void pal_write_scheme(const char *path)
     { "deleted", PAL_DIFF_DELETED },
     { "accent", PAL_ACCENT },
   };
-  GBytes *template = g_resources_lookup_data(ULAUDE_RESOURCES "/dark-classic.xml", G_RESOURCE_LOOKUP_FLAGS_NONE, NULL);
+  GBytes *template =
+      g_resources_lookup_data(ULECTERN_RESOURCES "/dark-classic.xml", G_RESOURCE_LOOKUP_FLAGS_NONE, NULL);
   GString *out;
   char *dir = g_path_get_dirname(path);
 
@@ -647,7 +648,7 @@ static void pal_write_scheme(const char *path)
     return;
   }
   out = g_string_new_len(g_bytes_get_data(template, NULL), (gssize)g_bytes_get_size(template));
-  char *new_id = g_strdup_printf("id=\"ulaude-%s\"", current_theme->id);
+  char *new_id = g_strdup_printf("id=\"u-lectern-%s\"", current_theme->id);
   char *new_name = g_strdup_printf("name=\"%s (t-code)\"", current_theme->name);
   g_string_replace(out, "id=\"" DARK_CLASSIC_SCHEME "\"", new_id, 1);
   g_string_replace(out, "name=\"Dark Classic (t-code)\"", new_name, 1);
@@ -682,7 +683,7 @@ GtkSourceStyleScheme *palette_scheme(void)
   char *id;
   GtkSourceStyleScheme *scheme;
 
-  id = g_strconcat("ulaude-", current_theme->id, NULL);
+  id = g_strconcat("u-lectern-", current_theme->id, NULL);
   if (g_strcmp0(made, current_theme->id) != 0) {
     char *dir = pal_schemes_dir(), *file = g_strconcat(id, ".xml", NULL), *path = g_build_filename(dir, file, NULL);
     static gboolean searched;

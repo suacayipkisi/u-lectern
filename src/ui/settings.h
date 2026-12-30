@@ -1,4 +1,4 @@
-/* The settings (~/.config/ulaude/settings.ini) and their popover. */
+/* The settings (~/.config/u-lectern/settings.ini) and their popover. */
 #pragma once
 
 #include "app.h"
@@ -16,5 +16,5 @@ char *settings_short_path(const char *path);
 typedef void (*SettingsFunc)(App *app, gpointer data);
 GtkWidget *settings_popover(App *app, SettingsFunc changed, gpointer data);
 
-/* ~/.config/ulaude/<name>; the caller frees it. */
+/* ~/.config/u-lectern/<name>; the caller frees it. */
 char *settings_path(const char *name);

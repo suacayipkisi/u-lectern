@@ -15,10 +15,10 @@ Linux (Fedora names):
     ctest --test-dir build
     sudo cmake --install build
 
-As a package (Fedora):
+As a package, on Fedora (.rpm), Debian 13 (.deb) or Arch (.pkg.tar.zst); what each needs to build is in
+`.github/workflows/release.yml`:
 
-    cmake -B build-rpm -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-rpm
-    (cd build-rpm && cpack) && sudo dnf install ./build-rpm/u-lectern-*.rpm
+    packaging/linux/build.sh           # the package is in build-package/
 
 Windows, in MSYS2's UCRT64 shell (preview):
 
@@ -26,7 +26,8 @@ Windows, in MSYS2's UCRT64 shell (preview):
     cmake -B build -G Ninja && cmake --build build
     packaging/windows/build.sh         # a folder that runs without MSYS2, its zip and, with Inno Setup 6, an installer
 
-A pushed tag `v<version>`, the version in `CMakeLists.txt`, makes a GitHub release with the zip and the installer.
+A pushed tag `v<version>`, the version in `CMakeLists.txt`, makes a GitHub release with the packages for
+Fedora 44 and 45, Debian 13, Arch and Windows (zip and installer).
 
 It needs GCC 14 or newer and a recent Claude Code (tried with 2.1.358).
 

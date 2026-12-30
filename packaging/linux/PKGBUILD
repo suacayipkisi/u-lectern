@@ -1,0 +1,17 @@
+# For build.sh, which has built and tested the program: this only packs the files it installed.
+pkgname=u-lectern
+pkgver=${ULECTERN_VERSION:?run build.sh}
+pkgrel=1
+pkgdesc="Claude Code with its formulas drawn and its access listed"
+arch=(x86_64)
+url="https://github.com/suacayipkisi/U-Lectern"
+license=(MIT OFL-1.1 BSD-3-Clause)
+depends=(cairo glib2 glibc graphene gtk4 gtksourceview5 hicolor-icon-theme json-glib md4c openssl pango vte4)
+optdepends=("otf-latin-modern: the usual letters of formulas"
+            "noto-fonts: signs of formulas")
+options=(!debug)
+
+package() {
+  cp -r "$ULECTERN_FILES/usr" "$pkgdir/"
+  install -Dm644 "$pkgdir/usr/share/doc/u-lectern/LICENSE" "$pkgdir/usr/share/licenses/u-lectern/LICENSE"
+}

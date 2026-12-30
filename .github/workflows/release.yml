@@ -9,7 +9,67 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the project's version
+        run: |
+          version=$(sed -n 's/^project(u-lectern VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::tag $GITHUB_REF_NAME, but CMakeLists.txt has $version"; exit 1; }
+
+  linux:
+    needs: version
+    strategy:
+      fail-fast: false # each one's result is shown
+      matrix:
+        include:
+          - name: fedora-44
+            image: registry.fedoraproject.org/fedora:44
+            setup: &fedora >-
+              dnf install -y cmake ninja-build gcc rpm-build gtk4-devel gtksourceview5-devel vte291-gtk4-devel
+              json-glib-devel md4c-devel openssl-devel
+            install: dnf install -y
+          - name: fedora-45
+            image: registry.fedoraproject.org/fedora:45
+            setup: *fedora
+            install: dnf install -y
+          - name: debian-13
+            image: debian:13
+            setup: >-
+              apt-get update && apt-get install -y --no-install-recommends cmake ninja-build gcc libc6-dev dpkg-dev file
+              pkgconf libgtk-4-dev libgtksourceview-5-dev libvte-2.91-gtk4-dev libjson-glib-dev libmd4c-dev libssl-dev
+            install: apt-get install -y --no-install-recommends
+          - name: arch
+            image: archlinux:latest
+            setup: >-
+              pacman -Syu --noconfirm --needed base-devel cmake ninja gtk4 gtksourceview5 vte4 json-glib md4c openssl
+            install: pacman -U --noconfirm
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install what the build needs
+        run: ${{ matrix.setup }}
+      - name: Build, test and package
+        run: packaging/linux/build.sh
+      - name: The package installs and the program starts
+        run: |
+          ${{ matrix.install }} ./build-package/u-lectern[-_]*.*
+          u-lectern --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            build-package/u-lectern-*.rpm
+            build-package/u-lectern_*.deb
+            build-package/u-lectern-*.pkg.tar.zst
+          if-no-files-found: error
+
   windows:
+    needs: version
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -17,11 +77,6 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v7
-      - name: The tag is the project's version
-        run: |
-          version=$(sed -n 's/^project(u-lectern VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::tag $GITHUB_REF_NAME, but CMakeLists.txt has $version"; exit 1; }
-        shell: bash
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -48,15 +103,15 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: windows
+    needs: [linux, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: windows
           path: packages
+          merge-multiple: true
       - name: Release with the packages and their checksums
         env:
           GH_TOKEN: ${{ github.token }}

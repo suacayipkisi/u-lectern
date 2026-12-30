@@ -127,7 +127,7 @@ else()
   install(FILES data/${APP_ID}.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 endif()
 
-# cpack --config build/CPackConfig.cmake: an RPM for this system's own version.
+# cpack: an RPM, or with -G DEB a .deb, for this system's own version. packaging/linux/build.sh runs it.
 set(CPACK_GENERATOR RPM)
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Claude Code with its formulas drawn and its access listed")
@@ -148,4 +148,11 @@ set(CPACK_RPM_PACKAGE_REQUIRES "hicolor-icon-theme")
 set(CPACK_RPM_PACKAGE_SUGGESTS "texlive-lm-math, google-noto-sans-math-fonts")
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/share/applications /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps /usr/share/doc /usr/libexec)
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "suacayipkisi <suacayipkisi@users.noreply.github.com>")
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/suacayipkisi/U-Lectern")
+set(CPACK_DEBIAN_PACKAGE_SECTION devel)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS hicolor-icon-theme)
+set(CPACK_DEBIAN_PACKAGE_SUGGESTS "fonts-lmodern, fonts-noto-core")
 include(CPack)

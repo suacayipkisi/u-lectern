@@ -406,7 +406,8 @@ typedef HRESULT(WINAPI *AllocConsoleWithOptionsFunc)(AllocOptions *options, int 
 void win32_console_init(int argc, char **argv)
 {
   for (int i = 1; i < argc; i++)
-    if (g_str_equal(argv[i], "--version") || g_str_has_prefix(argv[i], "--help")) {
+    if (g_str_equal(argv[i], "--version") || g_str_equal(argv[i], "--access-export") ||
+        g_str_has_prefix(argv[i], "--help")) {
       use_parent_console();
       return;
     }

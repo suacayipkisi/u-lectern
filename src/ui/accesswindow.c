@@ -289,7 +289,9 @@ static void show_saved(AccessWindow *w, const char *path, GPtrArray *entries, gb
   g_free(w->saved_title);
   w->saved_title = g_strdup_printf("Saved session %.*s", (int)strcspn(name, "."), name);
   g_free(w->saved_state);
-  w->saved_state = intact ? g_strdup("Unchanged since it was written.") : g_strdup_printf("NOT INTACT: %s.", problem);
+  w->saved_state = !intact   ? g_strdup_printf("NOT INTACT: %s.", problem)
+                   : problem ? g_strdup_printf("What is here is unchanged, but %s.", problem)
+                             : g_strdup("Whole and unchanged since it was written.");
   g_free(name);
   fill(w);
 }
@@ -552,8 +554,8 @@ AccessWindow *access_window_new(App *app, AccessLog *log, Store *store)
   add_column(w, "Time", COLUMN_TIME, 90, FALSE);
   add_column(w, "Action", COLUMN_TOOL, 120, FALSE);
   add_column(w, "What", COLUMN_WHAT, 0, TRUE);
-  add_column(w, "Allowed by", COLUMN_ACCESS, 130, FALSE);
-  add_column(w, "Marked", COLUMN_MARK, 190, FALSE);
+  add_column(w, "Allowed by", COLUMN_ACCESS, 165, FALSE);
+  add_column(w, "Marked", COLUMN_MARK, 175, FALSE);
   add_column(w, "Received", COLUMN_SIZE, 90, FALSE);
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), w->list);
   gtk_widget_set_vexpand(scrolled, TRUE);

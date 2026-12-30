@@ -55,6 +55,10 @@ static void test_decisions(void)
   send(log, "PostToolUseFailure", CALL("4", "false") ",\"error\":\"Exit code 1\"");
   g_assert_cmpstr(nth(log, 3)->received, ==, "Exit code 1");
   g_assert_cmpuint(access_log_sent(log), ==, 3 + 4 + 11);
+
+  send(log, "UserPromptSubmit", "\"prompt\":\"<task-notification>x\"");
+  g_assert_cmpstr(nth(log, 4)->tool, ==, "Notice");
+  g_assert_cmpstr(nth(log, 4)->decision, ==, "Claude Code");
   access_log_free(log);
 }
 
@@ -93,6 +97,7 @@ static void test_store(void)
   GPtrArray *entries = store_open(path, &keys, &intact, &problem, &error);
   g_assert_no_error(error);
   g_assert_true(intact);
+  g_assert_null(problem);
   g_assert_cmpuint(entries->len, ==, 1);
   g_assert_cmpstr(((Access *)entries->pdata[0])->detail, ==, "secret words");
   g_ptr_array_unref(entries);

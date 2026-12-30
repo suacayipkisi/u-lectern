@@ -21,6 +21,16 @@ static char *log_dir(void)
   return g_build_filename(g_get_user_data_dir(), ULAUDE_NAME, NULL);
 }
 
+/* The last entry of a log closed as it should be: without it the end may have been cut off. */
+static const char end_mark[] = "{\"end\":true}";
+
+static void close_writer(Store *store)
+{
+  if (store->writer)
+    vault_writer_add(store->writer, end_mark, strlen(end_mark), NULL);
+  g_clear_pointer(&store->writer, vault_writer_free);
+}
+
 Store *store_new(void)
 {
   return g_new0(Store, 1);
@@ -28,7 +38,7 @@ Store *store_new(void)
 
 void store_free(Store *store)
 {
-  vault_writer_free(store->writer);
+  close_writer(store);
   g_free(store->session);
   g_free(store->project);
   g_free(store->problem);
@@ -64,7 +74,7 @@ gboolean store_unlock(const char *passphrase, VaultKeys *keys, GError **error)
 
 void store_session(Store *store, const char *session, const char *project)
 {
-  g_clear_pointer(&store->writer, vault_writer_free);
+  close_writer(store);
   g_clear_pointer(&store->problem, g_free);
   g_set_str(&store->session, session);
   g_set_str(&store->project, project);
@@ -163,6 +173,7 @@ GPtrArray *store_open(const char *path, const VaultKeys *keys, gboolean *intact,
 {
   VaultContent *content = vault_read(path, keys, error);
   GPtrArray *entries;
+  gboolean ended = FALSE;
 
   if (!content)
     return NULL;
@@ -171,11 +182,14 @@ GPtrArray *store_open(const char *path, const VaultKeys *keys, gboolean *intact,
     gsize size;
     const char *text = g_bytes_get_data(content->entries->pdata[i], &size);
     Access *entry = access_from_json(text, (gssize)size);
+    ended = strcmp(text, end_mark) == 0;
     if (entry)
       g_ptr_array_add(entries, entry);
   }
   *intact = content->intact;
   *problem = g_steal_pointer(&content->problem);
+  if (*intact && !ended)
+    *problem = g_strdup("it has no end mark: still open, ulaude was killed, or its end was cut off");
   vault_content_free(content);
   return entries;
 }

@@ -1,0 +1,50 @@
+# ulaude
+
+Claude Code in its own terminal, with its answers beside it: Markdown laid out, LaTeX formulas drawn. A window lists
+what Claude did, what allowed it and what it got back.
+
+The terminal runs the real `claude`, so everything it can do works as usual. ulaude listens through its hooks and
+changes none of your settings files.
+
+## Build
+
+Linux (Fedora names):
+
+    sudo dnf install cmake ninja-build gcc gtk4-devel gtksourceview5-devel vte291-gtk4-devel json-glib-devel md4c-devel openssl-devel
+    cmake -B build -G Ninja && cmake --build build
+    ctest --test-dir build
+    sudo cmake --install build
+
+Windows, in MSYS2's UCRT64 shell (preview: built and tried in Wine only):
+
+    pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,gtk4,gtksourceview5,json-glib,md4c,libvterm,openssl}
+    cmake -B build -G Ninja && cmake --build build
+
+It needs GCC 14 or newer and a recent Claude Code (tried with 2.1.358).
+
+## Use
+
+    ulaude                          # in this folder
+    ulaude ~/project --resume       # what follows the folder goes to claude
+
+| Key | |
+|---|---|
+| Ctrl+Shift+A | what Claude did |
+| Ctrl+Shift+B | show or hide the answers |
+| Ctrl+Shift++ / - / 0 | text size of the side with the focus |
+| Ctrl+Shift+C / V | copy, paste |
+| Shift+Enter | a new line in the message |
+
+All other keys go to Claude Code.
+
+## What it sends
+
+One sentence added to the system prompt, so that Claude writes formulas instead of plain text:
+*Math is rendered: write it as $...$ or $$...$$, not in code.* The settings can turn it off. Nothing else, to nobody.
+
+## The access record
+
+Kept in memory until you choose a passphrase in the Access window. After that each session is saved encrypted in
+`~/.local/share/ulaude/`. Read [what it protects and what it does not](docs/threat-model.md) before relying on it;
+[the format](docs/ulog-format.md) is documented for reviewers. Your own paths to mark as important go in
+`~/.config/ulaude/watch.txt`, one a line.

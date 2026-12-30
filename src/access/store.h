@@ -22,5 +22,6 @@ const char *store_problem(Store *store);
 
 /* The saved logs' paths, newest first (char *). */
 GPtrArray *store_list(void);
-/* A saved log's entries (Access *); intact and problem as vault_read's. */
+/* A saved log's entries (Access *); intact and problem as vault_read's, with a problem also in an intact log
+ * that has no end mark. */
 GPtrArray *store_open(const char *path, const VaultKeys *keys, gboolean *intact, char **problem, GError **error);

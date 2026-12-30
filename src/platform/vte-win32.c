@@ -79,9 +79,9 @@ struct _VteTerminal {
   double press_x, press_y;
 
   Pty *pty;
-  gboolean cmd;       /* the program is cmd.exe: see feed_child() */
-  char *cwd;          /* what the shell said its folder is (OSC 7 or 9;9) */
-  GString *osc;       /* an OSC being read */
+  gboolean cmd; /* the program is cmd.exe: see feed_child() */
+  char *cwd;    /* what the shell said its folder is (OSC 7 or 9;9) */
+  GString *osc; /* an OSC being read */
 
   GtkIMContext *im;
   GMenuModel *menu_model; /* the right-click menu's */

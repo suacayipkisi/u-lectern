@@ -126,15 +126,19 @@ Events *events_new(EventFunc func, gpointer data, GError **error)
 {
   Events *events = g_new0(Events, 1);
   GSocketAddress *address;
-  char *template = g_build_filename(g_get_user_runtime_dir(), "ulaude-XXXXXX", NULL);
+#ifdef G_OS_WIN32
+  const char *base = g_get_tmp_dir(); /* its runtime folder is a cache cleaned up by others */
+#else
+  const char *base = g_get_user_runtime_dir();
+#endif
+  char *template = g_build_filename(base, "ulaude-XXXXXX", NULL);
 
   events->func = func;
   events->data = data;
   events->cancel = g_cancellable_new();
   events->dir = g_mkdtemp(template); /* 0700: other users cannot reach the socket */
   if (!events->dir) {
-    g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno), "Cannot make a folder in %s",
-                g_get_user_runtime_dir());
+    g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno), "Cannot make a folder in %s", base);
     g_free(template);
     events_free(events);
     return NULL;

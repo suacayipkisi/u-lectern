@@ -2,6 +2,7 @@
  * ulaude [folder] [claude's arguments]: Claude Code in a terminal of its own beside its answers, their formulas
  * set, and a list of what it did. The first argument that is a folder is where it runs; the rest is claude's.
  */
+#include "access/export.h"
 #include "identity.h"
 #include "ui/window.h"
 
@@ -9,6 +10,8 @@
 #include <string.h>
 
 #ifdef __linux__
+#include <glib-unix.h>
+#include <signal.h>
 #include <sys/prctl.h>
 #endif
 
@@ -19,6 +22,19 @@ typedef struct {
 
 #ifdef __linux__
 static gboolean own_gdk_debug; /* set below, not by the user */
+#endif
+
+#ifdef __linux__
+/* Logging out, or kill: the window closes as usual, so the log gets its end mark. */
+static gboolean on_quit_signal(gpointer application)
+{
+  GList *windows = g_list_copy(gtk_application_get_windows(application));
+
+  for (GList *window = windows; window; window = window->next)
+    gtk_window_destroy(window->data);
+  g_list_free(windows);
+  return G_SOURCE_CONTINUE;
+}
 #endif
 
 static void on_activate(GtkApplication *application, Options *options)
@@ -62,11 +78,14 @@ int main(int argc, char **argv)
     return 0;
   }
   if (argc == 2 && strcmp(argv[1], "--help") == 0) {
-    g_print("Usage: ulaude [folder] [claude's arguments]\n       ulaude --view file.md\n\n"
-            "Runs Claude Code in folder (the current one) and shows its answers beside it.\n"
-            "Everything after the folder goes to claude: ulaude ~/project --resume\n");
+    g_print(
+        "Usage: ulaude [folder] [claude's arguments]\n       ulaude --view file.md\n       ulaude --access-export file.ulog\n\n"
+        "Runs Claude Code in folder (the current one) and shows its answers beside it.\n"
+        "Everything after the folder goes to claude: ulaude ~/project --resume\n");
     return 0;
   }
+  if (argc == 3 && strcmp(argv[1], "--access-export") == 0)
+    return access_export(argv[2]);
   if (argc == 3 && strcmp(argv[1], "--view") == 0)
     options.view = g_canonicalize_filename(argv[2], NULL);
   if (argc > 1 && g_file_test(argv[1], G_FILE_TEST_IS_DIR)) {
@@ -80,6 +99,10 @@ int main(int argc, char **argv)
   /* one process a window: a conversation that crashes takes no other with it */
   GtkApplication *application = gtk_application_new(ULAUDE_APP_ID, G_APPLICATION_NON_UNIQUE);
   g_signal_connect(application, "activate", G_CALLBACK(on_activate), &options);
+#ifdef __linux__
+  g_unix_signal_add(SIGTERM, on_quit_signal, application);
+  g_unix_signal_add(SIGHUP, on_quit_signal, application);
+#endif
   int status = g_application_run(G_APPLICATION(application), 1, argv);
   g_object_unref(application);
   g_free(options.folder);

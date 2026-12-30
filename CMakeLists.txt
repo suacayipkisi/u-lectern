@@ -88,7 +88,7 @@ if(BUILD_TESTING)
   add_dependencies(test-session ulaude-hook)
   if(NOT WIN32)
     test(access access/access.c access/rules.c access/store.c access/vault.c access/watch.c access/procs.c
-         access/procs_address.c)
+         access/procs_address.c session/history.c)
   endif()
 endif()
 

@@ -3,6 +3,8 @@
 
 #include "identity.h"
 
+#include "session/history.h"
+
 #include <glib/gstdio.h>
 #include <string.h>
 
@@ -341,10 +343,12 @@ void access_log_event(AccessLog *log, const char *name, JsonObject *event)
     on_denied(log, event);
   } else if (strcmp(name, "UserPromptSubmit") == 0) {
     close_open(log);
-    Access *entry = add_entry(log, ACCESS_PROMPT, "Prompt", string_of(event, "prompt"), event);
+    char *typed = history_prompt(string_of(event, "prompt")); /* else Claude Code's own: a background task's report */
+    Access *entry = add_entry(log, ACCESS_PROMPT, typed ? "Prompt" : "Notice", string_of(event, "prompt"), event);
     entry->size = strlen(string_of(event, "prompt"));
     entry->done = TRUE;
-    g_set_str(&entry->decision, "you");
+    g_set_str(&entry->decision, typed ? "you" : "Claude Code");
+    g_free(typed);
     log->sent += entry->size;
     changed(log, entry);
   } else if (strcmp(name, "Stop") == 0 || strcmp(name, "SessionEnd") == 0) {

@@ -55,12 +55,13 @@ typedef struct {
 
 /* Claude Code ------------------------------------------------------------------------------------ */
 
-/* u-lectern-hook: beside the program (as built, and on Windows), else in PATH or libexec. */
+/* u-lectern-hook: beside the program (as built, and on Windows), else in PATH, libexec or (Arch) lib. */
 static char *find_hook(void)
 {
   char *self = g_file_read_link("/proc/self/exe", NULL), *dir = self ? g_path_get_dirname(self) : g_strdup(".");
   g_free(self);
-  static const char *const places[] = { HOOK_NAME, "bin/" HOOK_NAME, "../libexec/u-lectern/" HOOK_NAME };
+  static const char *const places[] = { HOOK_NAME, "bin/" HOOK_NAME, "../libexec/u-lectern/" HOOK_NAME,
+                                        "../lib/u-lectern/" HOOK_NAME };
   char *found = NULL;
 
   for (gsize i = 0; i < G_N_ELEMENTS(places) && !found; i++) {

@@ -1,4 +1,3 @@
-// sources: src/preview/mathspans.c
 #include "preview/mathspans.h"
 
 #include <glib.h>

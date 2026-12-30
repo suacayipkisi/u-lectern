@@ -1,4 +1,3 @@
-// sources: src/access/access.c src/access/rules.c src/access/store.c src/access/vault.c src/access/watch.c
 #define _GNU_SOURCE /* memmem */
 #include "access/access.h"
 #include "access/store.h"

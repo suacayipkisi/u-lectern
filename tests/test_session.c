@@ -1,4 +1,3 @@
-// sources: src/session/history.c src/session/events.c
 #include "session/events.h"
 #include "session/history.h"
 
@@ -117,7 +116,7 @@ static void test_hook(void)
   g_setenv("ULAUDE_SOCKET", events_path(events), TRUE);
   for (gsize i = 0; i < G_N_ELEMENTS(inputs); i++) {
     GSubprocess *hook = g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error,
-                                         "build/ulaude-hook", NULL);
+                                         ULAUDE_HOOK, NULL);
     g_assert_no_error(error);
     g_subprocess_communicate_utf8_async(hook, inputs[i], NULL, NULL, NULL);
     gint64 end = g_get_monotonic_time() + 2 * G_USEC_PER_SEC;

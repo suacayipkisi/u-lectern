@@ -1,4 +1,3 @@
-// sources: src/access/vault.c
 #include "access/vault.h"
 
 #include <glib/gstdio.h>

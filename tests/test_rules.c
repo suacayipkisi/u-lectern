@@ -1,4 +1,3 @@
-// sources: src/access/rules.c
 #include "access/rules.h"
 
 static char *watched[] = { (char *)"/home/u/diary", NULL };

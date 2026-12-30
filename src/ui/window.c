@@ -1,0 +1,463 @@
+/* See window.h. */
+#include "ui/window.h"
+
+#include "access/access.h"
+#include "access/store.h"
+#include "access/watch.h"
+#include "preview/preview.h"
+#include "session/conversation.h"
+#include "session/events.h"
+#include "ui/accesswindow.h"
+#include "ui/settings.h"
+#include "ui/style.h"
+#include "ui/terminal.h"
+
+#include <string.h>
+
+#ifdef G_OS_WIN32
+#define HOOK_NAME "ulaude-hook.exe"
+#else
+#define HOOK_NAME "ulaude-hook"
+#endif
+
+typedef struct {
+  App app;
+  char *folder;
+  char **args;
+  Events *events;
+  Terminal *terminal;
+  Preview *preview;
+  Conversation *conversation;
+  AccessLog *log;
+  Store *store;
+  Watch *watch;
+  AccessWindow *access;
+  GtkWidget *terminal_widget, *answers, *panes, *mark, *bar, *bar_text, *hint;
+  guint hint_id;
+} Window;
+
+/* Claude Code ------------------------------------------------------------------------------------ */
+
+/* ulaude-hook: beside the program (as built, and on Windows), else in PATH or libexec. */
+static char *find_hook(void)
+{
+#ifdef G_OS_WIN32
+  char *dir = g_win32_get_package_installation_directory_of_module(NULL);
+#else
+  char *self = g_file_read_link("/proc/self/exe", NULL), *dir = self ? g_path_get_dirname(self) : g_strdup(".");
+  g_free(self);
+#endif
+  static const char *const places[] = { HOOK_NAME, "bin/" HOOK_NAME, "../libexec/ulaude/" HOOK_NAME };
+  char *found = NULL;
+
+  for (gsize i = 0; i < G_N_ELEMENTS(places) && !found; i++) {
+    char *path = g_build_filename(dir, places[i], NULL);
+    if (g_file_test(path, G_FILE_TEST_IS_EXECUTABLE))
+      found = g_canonicalize_filename(path, NULL);
+    g_free(path);
+  }
+  g_free(dir);
+  return found ? found : g_find_program_in_path(HOOK_NAME);
+}
+
+static void show_bar(Window *w, const char *text)
+{
+  gtk_label_set_text(GTK_LABEL(w->bar_text), text);
+  gtk_widget_set_visible(w->bar, text != NULL);
+}
+
+/* claude with the user's arguments and the hooks' settings (theirs merged in). */
+static void run_claude(Window *w)
+{
+  GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
+  char *claude = g_find_program_in_path("claude"), *hook = find_hook();
+  const char *own = NULL;
+
+  show_bar(w, NULL);
+  if (!claude) {
+    show_bar(w, "Claude Code is not installed: the program “claude” is not in PATH.");
+    g_ptr_array_unref(argv);
+    g_free(hook);
+    return;
+  }
+  g_ptr_array_add(argv, claude);
+  for (int i = 0; w->args[i]; i++) {
+    if (strcmp(w->args[i], "--settings") == 0 && w->args[i + 1])
+      own = w->args[++i];
+    else if (g_str_has_prefix(w->args[i], "--settings="))
+      own = w->args[i] + strlen("--settings=");
+  }
+  if (hook) { /* first: an argument that takes a list would swallow it at the end */
+    g_ptr_array_add(argv, g_strdup("--settings"));
+    g_ptr_array_add(argv, events_settings(hook, own));
+  }
+  for (int i = 0; w->args[i]; i++) {
+    if (hook && strcmp(w->args[i], "--settings") == 0 && w->args[i + 1])
+      i++;
+    else if (!hook || !g_str_has_prefix(w->args[i], "--settings="))
+      g_ptr_array_add(argv, g_strdup(w->args[i]));
+  }
+  g_ptr_array_add(argv, NULL);
+  if (!hook)
+    show_bar(w, "ulaude-hook was not found: the answers and the access list stay empty.");
+  terminal_run(w->terminal, w->folder, (char **)argv->pdata, events_path(w->events));
+  g_ptr_array_unref(argv);
+  g_free(hook);
+}
+
+/* Hooks may be turned off in the settings: then nothing ever comes. */
+static gboolean no_events(gpointer data)
+{
+  Window *w = data;
+
+  w->hint_id = 0;
+  gtk_label_set_text(
+      GTK_LABEL(w->hint),
+      "Answers show here with their formulas.\n\nIf they do not after your first message, hooks are turned "
+      "off in Claude Code's settings (disableAllHooks).");
+  return G_SOURCE_REMOVE;
+}
+
+static void on_started(int pid, gpointer data)
+{
+  Window *w = data;
+
+  g_clear_pointer(&w->watch, watch_free);
+  if (watch_available())
+    w->watch = watch_new(w->log, pid);
+  g_clear_handle_id(&w->hint_id, g_source_remove);
+  w->hint_id = g_timeout_add_seconds(20, no_events, w);
+  gtk_widget_grab_focus(w->terminal_widget);
+}
+
+static void on_ended(int status, const char *error, gpointer data)
+{
+  Window *w = data;
+
+  g_clear_pointer(&w->watch, watch_free);
+  if (!error && status == 0) { /* /exit: as a terminal that ran only it */
+    gtk_window_close(w->app.window);
+    return;
+  }
+  char *text = error ? g_strdup_printf("Claude Code did not start: %s", error)
+                     : g_strdup_printf("Claude Code ended (status %d).", status > 255 ? status >> 8 : status);
+  show_bar(w, text);
+  g_free(text);
+}
+
+static void on_again(GtkButton *button G_GNUC_UNUSED, Window *w)
+{
+  run_claude(w);
+}
+
+static void on_event(const char *name, JsonObject *event, gpointer data)
+{
+  Window *w = data;
+
+  if (strcmp(name, "SessionStart") == 0) {
+    g_clear_handle_id(&w->hint_id, g_source_remove);
+    if (g_strcmp0(access_log_session(w->log), event_string(event, "session_id")) != 0) {
+      store_session(w->store, event_string(event, "session_id"), w->folder);
+      access_log_reset(w->log, event_string(event, "session_id"));
+      gtk_widget_set_visible(w->mark, FALSE);
+    }
+  }
+  access_log_event(w->log, name, event);
+  conversation_event(w->conversation, name, event);
+  gtk_widget_set_visible(w->hint, preview_count(w->preview) == 0);
+}
+
+static void on_access(AccessLog *log G_GNUC_UNUSED, const Access *entry, gpointer data)
+{
+  Window *w = data;
+
+  if (entry && entry->done)
+    store_add(w->store, entry);
+  if (!w->access)
+    return;
+  if (entry && entry->flags && !access_window_is_open(w->access)) {
+    gtk_widget_set_visible(w->mark, TRUE);
+  }
+  access_window_update(w->access, entry);
+}
+
+/* The window ------------------------------------------------------------------------------------- */
+
+static void on_access_button(GtkButton *button G_GNUC_UNUSED, Window *w)
+{
+  gtk_widget_set_visible(w->mark, FALSE);
+  access_window_present(w->access);
+}
+
+static void on_settings(App *app G_GNUC_UNUSED, gpointer data)
+{
+  Window *w = data;
+
+  terminal_restyle(w->terminal);
+}
+
+static void on_toggle_answers(GtkToggleButton *button, Window *w)
+{
+  gtk_widget_set_visible(gtk_widget_get_parent(w->answers), gtk_toggle_button_get_active(button));
+}
+
+static void zoom(Window *w, double step)
+{
+  GtkWidget *focus = gtk_window_get_focus(w->app.window);
+  gboolean answers = focus && gtk_widget_is_ancestor(focus, w->answers);
+  double *scale = answers ? &w->app.settings.preview_scale : &w->app.settings.font_scale;
+
+  *scale = step == 0 ? 1 : CLAMP(*scale + step, 0.5, 3);
+  if (answers)
+    preview_set_zoom(w->preview, *scale);
+  else
+    terminal_restyle(w->terminal);
+  settings_save(&w->app);
+}
+
+/* Ctrl+Shift only: the others are Claude Code's. */
+static gboolean on_key(GtkEventControllerKey *keys G_GNUC_UNUSED, guint key, guint code G_GNUC_UNUSED,
+                       GdkModifierType state, Window *w)
+{
+  GtkWidget *toggle = g_object_get_data(G_OBJECT(w->app.window), "answers-toggle");
+
+  if ((state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK)) != (GDK_CONTROL_MASK | GDK_SHIFT_MASK))
+    return FALSE;
+  switch (key) {
+    case GDK_KEY_plus:
+    case GDK_KEY_equal:
+    case GDK_KEY_KP_Add: zoom(w, 0.1); return TRUE;
+    case GDK_KEY_underscore:
+    case GDK_KEY_minus:
+    case GDK_KEY_question: /* Shift and the minus key's neighbour on a Turkish keyboard */
+    case GDK_KEY_KP_Subtract: zoom(w, -0.1); return TRUE;
+    case GDK_KEY_parenright:
+    case GDK_KEY_0: zoom(w, 0); return TRUE;
+    case GDK_KEY_A:
+    case GDK_KEY_a: on_access_button(NULL, w); return TRUE;
+    case GDK_KEY_B:
+    case GDK_KEY_b:
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle)));
+      return TRUE;
+    default: return FALSE;
+  }
+}
+
+/* The window controls with the program's icons instead of the theme's. */
+static void own_controls(GtkWidget *widget, gboolean maximized)
+{
+  for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
+    GtkWidget *button = gtk_widget_get_parent(child);
+    const char *name = NULL;
+    if (GTK_IS_IMAGE(child) && gtk_widget_has_css_class(button, "minimize"))
+      name = "ulaude-window-minimize-symbolic";
+    else if (GTK_IS_IMAGE(child) && gtk_widget_has_css_class(button, "maximize"))
+      name = maximized ? "ulaude-window-restore-symbolic" : "ulaude-window-maximize-symbolic";
+    else if (GTK_IS_IMAGE(child) && gtk_widget_has_css_class(button, "close"))
+      name = "ulaude-window-close-symbolic";
+    if (name && g_strcmp0(gtk_image_get_icon_name(GTK_IMAGE(child)), name) != 0)
+      gtk_image_set_from_icon_name(GTK_IMAGE(child), name);
+    own_controls(child, maximized);
+  }
+}
+
+static void on_window_state(GtkWindow *window, GParamSpec *spec G_GNUC_UNUSED, GtkWidget *header)
+{
+  own_controls(header, gtk_window_is_maximized(window));
+}
+
+static void on_window_map(GtkWindow *window, GtkWidget *header)
+{
+  on_window_state(window, NULL, header);
+}
+
+static GtkWidget *icon_button(GtkWidget *button, const char *icon, const char *tooltip)
+{
+  gtk_button_set_child(GTK_BUTTON(button), gtk_image_new_from_icon_name(icon));
+  gtk_widget_set_tooltip_text(button, tooltip);
+  gtk_widget_set_focus_on_click(button, FALSE);
+  return button;
+}
+
+static GtkWidget *make_header(Window *w)
+{
+  GtkWidget *header = gtk_header_bar_new(), *title = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  char *name = g_path_get_basename(w->folder), *parent = g_path_get_dirname(w->folder);
+  gsize home = strlen(g_get_home_dir());
+  char *where = g_str_has_prefix(parent, g_get_home_dir()) && (parent[home] == '/' || !parent[home])
+                    ? g_strconcat("~", parent + home, NULL)
+                    : g_strdup(parent);
+  GtkWidget *project = gtk_label_new(name), *place = gtk_label_new(where);
+
+  gtk_widget_add_css_class(project, "project");
+  gtk_widget_add_css_class(place, "where");
+  gtk_label_set_ellipsize(GTK_LABEL(place), PANGO_ELLIPSIZE_MIDDLE);
+  gtk_box_append(GTK_BOX(title), project);
+  gtk_box_append(GTK_BOX(title), place);
+  gtk_header_bar_pack_start(GTK_HEADER_BAR(header), title);
+  gtk_header_bar_set_title_widget(GTK_HEADER_BAR(header), gtk_label_new(NULL));
+  g_free(where);
+  g_free(parent);
+  g_free(name);
+
+  GtkWidget *answers = icon_button(gtk_toggle_button_new(), "ulaude-sidebar-right-symbolic", "Answers (Ctrl+Shift+B)");
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(answers), TRUE);
+  g_signal_connect(answers, "toggled", G_CALLBACK(on_toggle_answers), w);
+  g_object_set_data(G_OBJECT(w->app.window), "answers-toggle", answers);
+
+  GtkWidget *settings = gtk_menu_button_new();
+  gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(settings), "ulaude-settings-symbolic");
+  gtk_widget_set_tooltip_text(settings, "Settings");
+  gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), settings_popover(&w->app, on_settings, w));
+
+  GtkWidget *access = icon_button(gtk_button_new(), "ulaude-access-symbolic", "Access: what Claude did (Ctrl+Shift+A)");
+  GtkWidget *over = gtk_overlay_new();
+  w->mark = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_widget_add_css_class(w->mark, "new-mark");
+  gtk_widget_set_halign(w->mark, GTK_ALIGN_END);
+  gtk_widget_set_valign(w->mark, GTK_ALIGN_START);
+  gtk_widget_set_can_target(w->mark, FALSE);
+  gtk_widget_set_visible(w->mark, FALSE);
+  gtk_overlay_set_child(GTK_OVERLAY(over), access);
+  gtk_overlay_add_overlay(GTK_OVERLAY(over), w->mark);
+  g_signal_connect(access, "clicked", G_CALLBACK(on_access_button), w);
+
+  gtk_header_bar_pack_end(GTK_HEADER_BAR(header), settings);
+  gtk_header_bar_pack_end(GTK_HEADER_BAR(header), over);
+  gtk_header_bar_pack_end(GTK_HEADER_BAR(header), answers);
+  g_signal_connect(w->app.window, "notify::maximized", G_CALLBACK(on_window_state), header);
+  g_signal_connect_after(w->app.window, "map", G_CALLBACK(on_window_map), header);
+  return header;
+}
+
+static void free_settings(App *app)
+{
+  g_free(app->settings.font);
+  g_free(app->settings.color_theme);
+}
+
+static void on_destroy(GtkWidget *widget G_GNUC_UNUSED, Window *w)
+{
+  g_clear_handle_id(&w->hint_id, g_source_remove);
+  g_clear_pointer(&w->watch, watch_free);
+  g_clear_pointer(&w->events, events_free);
+  conversation_free(w->conversation);
+  g_clear_pointer(&w->access, access_window_free);
+  access_log_free(w->log);
+  store_free(w->store);
+  g_strfreev(w->args);
+  g_free(w->folder);
+  free_settings(&w->app);
+  g_free(w);
+}
+
+static GtkWidget *make_bar(Window *w)
+{
+  GtkWidget *again = gtk_button_new_with_label("Start Again");
+
+  w->bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+  w->bar_text = gtk_label_new(NULL);
+  gtk_widget_add_css_class(w->bar, "ulaude-bar");
+  gtk_label_set_xalign(GTK_LABEL(w->bar_text), 0);
+  gtk_label_set_wrap(GTK_LABEL(w->bar_text), TRUE);
+  gtk_widget_set_hexpand(w->bar_text, TRUE);
+  g_signal_connect(again, "clicked", G_CALLBACK(on_again), w);
+  gtk_box_append(GTK_BOX(w->bar), w->bar_text);
+  gtk_box_append(GTK_BOX(w->bar), again);
+  gtk_widget_set_visible(w->bar, FALSE);
+  return w->bar;
+}
+
+void window_new(GtkApplication *application, const char *folder, char **args)
+{
+  static const TerminalFuncs funcs = { on_started, on_ended };
+  Window *w = g_new0(Window, 1);
+  GtkWidget *left = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0), *right = gtk_overlay_new();
+  GtkEventController *keys = gtk_event_controller_key_new();
+  GError *error = NULL;
+
+  w->folder = g_strdup(folder);
+  w->args = g_strdupv(args);
+  settings_load(&w->app);
+  style_init(&w->app);
+  w->app.window = GTK_WINDOW(gtk_application_window_new(application));
+  char *name = g_path_get_basename(folder), *title = g_strdup_printf("%s – ulaude", name);
+  gtk_window_set_title(w->app.window, title);
+  g_free(title);
+  g_free(name);
+  gtk_window_set_default_size(w->app.window, 1360, 820);
+  gtk_window_set_titlebar(w->app.window, make_header(w));
+
+  w->terminal = terminal_new(&w->app, &funcs, w, &w->terminal_widget);
+  gtk_box_append(GTK_BOX(left), w->terminal_widget);
+  gtk_box_append(GTK_BOX(left), make_bar(w));
+  gtk_widget_add_css_class(left, "ulaude-panel");
+  w->preview = preview_new(&w->app, folder, &w->answers);
+  w->conversation = conversation_new(w->preview);
+  w->hint = gtk_label_new("Answers show here with their formulas.");
+  gtk_widget_add_css_class(w->hint, "ulaude-empty");
+  gtk_label_set_wrap(GTK_LABEL(w->hint), TRUE);
+  gtk_label_set_justify(GTK_LABEL(w->hint), GTK_JUSTIFY_CENTER);
+  gtk_label_set_max_width_chars(GTK_LABEL(w->hint), 44);
+  gtk_widget_set_can_target(w->hint, FALSE);
+  gtk_widget_set_halign(w->hint, GTK_ALIGN_CENTER);
+  gtk_widget_set_valign(w->hint, GTK_ALIGN_CENTER);
+  gtk_overlay_set_child(GTK_OVERLAY(right), w->answers);
+  gtk_overlay_add_overlay(GTK_OVERLAY(right), w->hint);
+
+  w->panes = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+  gtk_paned_set_start_child(GTK_PANED(w->panes), left);
+  gtk_paned_set_end_child(GTK_PANED(w->panes), right);
+  gtk_paned_set_position(GTK_PANED(w->panes), 700);
+  gtk_paned_set_shrink_start_child(GTK_PANED(w->panes), FALSE);
+  gtk_window_set_child(w->app.window, w->panes);
+
+  w->log = access_log_new(folder, on_access, w);
+  w->store = store_new();
+  w->access = access_window_new(&w->app, w->log, w->store, watch_available());
+  gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+  g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), w);
+  gtk_widget_add_controller(GTK_WIDGET(w->app.window), keys);
+  g_signal_connect(w->app.window, "destroy", G_CALLBACK(on_destroy), w);
+  gtk_window_present(w->app.window);
+
+  w->events = events_new(on_event, w, &error);
+  if (!w->events) {
+    show_bar(w, error->message);
+    g_error_free(error);
+    return;
+  }
+  run_claude(w);
+}
+
+static void on_viewer_destroy(GtkWidget *widget G_GNUC_UNUSED, App *app)
+{
+  free_settings(app);
+  g_free(app);
+}
+
+void window_new_viewer(GtkApplication *application, const char *path)
+{
+  App *app = g_new0(App, 1);
+  GtkWidget *view;
+  char *text = NULL, *dir = g_path_get_dirname(path);
+  GError *error = NULL;
+
+  settings_load(app);
+  style_init(app);
+  app->window = GTK_WINDOW(gtk_application_window_new(application));
+  gtk_window_set_title(app->window, path);
+  gtk_window_set_default_size(app->window, 900, 900);
+  Preview *preview = preview_new(app, dir, &view);
+  gtk_window_set_child(app->window, view);
+  if (g_file_get_contents(path, &text, NULL, &error)) {
+    preview_add(preview, MESSAGE_ANSWER, text);
+  } else {
+    preview_add(preview, MESSAGE_ANSWER, error->message);
+    g_error_free(error);
+  }
+  g_signal_connect(app->window, "destroy", G_CALLBACK(on_viewer_destroy), app);
+  gtk_window_present(app->window);
+  g_free(text);
+  g_free(dir);
+}

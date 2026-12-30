@@ -1,0 +1,70 @@
+/*
+ * ulaude [folder] [claude's arguments]: Claude Code in a terminal of its own beside its answers, their formulas
+ * set, and a list of what it did. The first argument that is a folder is where it runs; the rest is claude's.
+ */
+#include "identity.h"
+#include "ui/window.h"
+
+#include <locale.h>
+#include <string.h>
+
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
+
+typedef struct {
+  char *folder, *view;
+  char **args;
+} Options;
+
+static void on_activate(GtkApplication *application, Options *options)
+{
+  if (options->view)
+    window_new_viewer(application, options->view);
+  else
+    window_new(application, options->folder, options->args);
+}
+
+int main(int argc, char **argv)
+{
+  Options options = { 0 };
+  int first = 1;
+  static char *const none[] = { NULL };
+
+#ifdef __linux__
+  /* no other program of this user reads this one's memory (the log's key, the passphrase while it is typed) */
+  prctl(PR_SET_DUMPABLE, 0);
+#endif
+  /* portals look into the calling process, which the line above forbids; nothing here needs one */
+  if (!g_getenv("GDK_DEBUG"))
+    g_setenv("GDK_DEBUG", "no-portals", TRUE);
+  setlocale(LC_ALL, "");
+  if (argc == 2 && strcmp(argv[1], "--version") == 0) {
+    g_print("ulaude %s\n", ULAUDE_VERSION);
+    return 0;
+  }
+  if (argc == 2 && strcmp(argv[1], "--help") == 0) {
+    g_print("Usage: ulaude [folder] [claude's arguments]\n       ulaude --view file.md\n\n"
+            "Runs Claude Code in folder (the current one) and shows its answers beside it.\n"
+            "Everything after the folder goes to claude: ulaude ~/project --resume\n");
+    return 0;
+  }
+  if (argc == 3 && strcmp(argv[1], "--view") == 0)
+    options.view = g_canonicalize_filename(argv[2], NULL);
+  if (argc > 1 && g_file_test(argv[1], G_FILE_TEST_IS_DIR)) {
+    options.folder = g_canonicalize_filename(argv[1], NULL);
+    first = 2;
+  }
+  if (!options.folder)
+    options.folder = g_get_current_dir();
+  options.args = first < argc ? argv + first : (char **)none;
+
+  /* one process a window: a conversation that crashes takes no other with it */
+  GtkApplication *application = gtk_application_new(ULAUDE_APP_ID, G_APPLICATION_NON_UNIQUE);
+  g_signal_connect(application, "activate", G_CALLBACK(on_activate), &options);
+  int status = g_application_run(G_APPLICATION(application), 1, argv);
+  g_object_unref(application);
+  g_free(options.folder);
+  g_free(options.view);
+  return status;
+}

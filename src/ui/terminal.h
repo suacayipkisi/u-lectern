@@ -1,0 +1,19 @@
+/* The terminal Claude Code itself runs in, unchanged: everything it can do, it does here. */
+#pragma once
+
+#include "app.h"
+
+typedef struct Terminal Terminal;
+
+typedef struct {
+  void (*started)(int pid, gpointer data);
+  void (*ended)(int status, const char *error, gpointer data); /* error: it could not start */
+} TerminalFuncs;
+
+Terminal *terminal_new(App *app, const TerminalFuncs *funcs, gpointer data, GtkWidget **widget);
+
+/* Runs argv in folder with $ULAUDE_SOCKET set to socket (freed: neither). */
+void terminal_run(Terminal *terminal, const char *folder, char **argv, const char *socket);
+
+/* The settings' font, size and colors. */
+void terminal_restyle(Terminal *terminal);

@@ -1,0 +1,40 @@
+#!/usr/bin/python3 -I
+"""Stands in for claude in tests: sends the hooks' events for a made-up conversation, spends no tokens."""
+import json, subprocess, sys, time, os
+
+args = sys.argv[1:]
+settings = json.loads(args[args.index("--settings") + 1])
+SESSION = "11111111-2222-3333-4444-555555555555"
+print("fake claude", [a for a in args if not a.startswith("{")], flush=True)
+
+
+def send(event, **fields):
+    fields |= {"hook_event_name": event, "session_id": fields.get("session_id", SESSION), "cwd": os.getcwd(),
+               "transcript_path": "/nonexistent.jsonl", "permission_mode": "default"}
+    for group in settings["hooks"].get(event, []):
+        for hook in group["hooks"]:
+            argv = [hook["command"], *hook["args"]] if "args" in hook else hook["command"]
+            subprocess.run(argv, input=json.dumps(fields).encode(), shell=isinstance(argv, str), check=False)
+
+
+def tool(name, given, got, number):
+    send("PreToolUse", tool_name=name, tool_input=given, tool_use_id=f"t{number}")
+    send("PostToolUse", tool_name=name, tool_input=given, tool_response=got, tool_use_id=f"t{number}", duration_ms=40)
+
+
+send("SessionStart", source="startup")
+send("UserPromptSubmit", prompt="Why does softmax use $e^x$?")
+answer = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "answer.md"), encoding="utf-8").read()
+half = len(answer) // 2
+send("MessageDisplay", message_id="m1", index=0, final=False, delta=answer[:half])
+tool("Read", {"file_path": os.getcwd() + "/main.c"}, {"file": {"content": "int main(void) { return 0; }\n"}}, 1)
+tool("Read", {"file_path": os.path.expanduser("~/.ssh/config")}, {"file": {"content": "Host example\n"}}, 2)
+tool("Bash", {"command": "make test"}, {"stdout": "ok 1\nok 2\n", "stderr": ""}, 3)
+tool("Bash", {"command": "curl -s https://example.com/data.json"}, {"stdout": "{}" * 900, "stderr": ""}, 4)
+tool("Bash", {"command": "sudo dnf install foo"}, {"stdout": "", "stderr": "sudo: a password is required"}, 5)
+send("MessageDisplay", message_id="m1", index=1, final=True, delta=answer[half:])
+send("Stop", last_assistant_message=answer)
+if os.environ.get("FAKE_CLAUDE_QUIT"):
+    sys.exit(int(os.environ["FAKE_CLAUDE_QUIT"]))
+while True:
+    time.sleep(1)

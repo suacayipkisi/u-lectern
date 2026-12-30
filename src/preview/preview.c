@@ -93,6 +93,7 @@ static void render_messages(Preview *p)
     if (p->first > 0)
       preview_render(p, "[Show earlier messages](" EARLIER_LINK ")");
     p->full = FALSE;
+    p->math_natural = 0;
   } else {
     back_to_mark(p, &p->mark);
   }

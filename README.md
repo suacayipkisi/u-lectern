@@ -45,8 +45,8 @@ All other keys go to Claude Code.
 
 ## What it sends
 
-One sentence added to the system prompt, so that Claude writes formulas instead of plain text:
-*Math is rendered: write it as $...$ or $$...$$, not in code.* The settings can turn it off. Nothing else, to nobody.
+One sentence, so that Claude writes formulas instead of plain text: added to the system prompt, or said once when an
+earlier conversation goes on (`MATH_PROMPT` in `src/ui/window.c`). The settings can turn it off. Nothing else, to nobody.
 
 ## The access record
 

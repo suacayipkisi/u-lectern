@@ -530,6 +530,18 @@ void preview_append_math(Render *r, const char *tex, gboolean display)
   math = preview_math_new(tex, display, size, &depth);
   if (!math)
     return;
+  /* wider than the text: smaller, so that all of it shows */
+  int content = preview_content_width(r->p), indent = preview_content_level(r) * INDENT + 2;
+  int natural = gdk_paintable_get_intrinsic_width(math);
+  r->p->math_natural = MAX(r->p->math_natural, natural + indent);
+  r->p->math_content = content;
+  if (natural + indent > content && content > indent) {
+    double fit = MAX(0.4, (double)(content - indent) / natural * 0.99);
+    GdkPaintable *smaller = preview_math_new(tex, display, size * fit, &depth);
+    if (smaller)
+      g_set_object(&math, smaller);
+    g_clear_object(&smaller);
+  }
   if (display)
     preview_begin_block(r);
   source = g_strdup(tex); /* what copying it gives (preview.c) */
@@ -1055,8 +1067,8 @@ static int on_text(MD_TEXTTYPE type, const MD_CHAR *text, MD_SIZE size, void *da
     case MD_TEXT_NULLCHAR: preview_append(r, "\uFFFD", -1); break;
     case MD_TEXT_BR: preview_append(r, "\u2028", -1); break; /* a line break inside the paragraph */
     case MD_TEXT_SOFTBR:
-      if (!r->after_break) /* "a<br>\nb": b starts the next line */
-        preview_append(r, " ", 1);
+      if (!r->after_break) /* "a<br>\nb": b starts the next line. An answer's lines stay lines, as in the terminal */
+        preview_append(r, "\u2028", -1);
       break;
     case MD_TEXT_ENTITY: append_entity(r, text, size); break;
     case MD_TEXT_HTML: preview_html(r, text, size, r->html_block); break;

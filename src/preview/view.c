@@ -221,7 +221,9 @@ void preview_update_layout(Preview *p, int width)
     const PreviewTable *t = g_ptr_array_index(p->tables, i);
     g_object_set(t->tag, "left-margin", margin + t->level * INDENT + CELL_PAD, NULL);
   }
-  if (!preview_tables_fit(p, content_w)) { /* their cells wrap differently at this width */
+  gboolean math_fits =
+      p->math_content == content_w || (p->math_natural <= content_w && p->math_natural <= p->math_content);
+  if (!math_fits || !preview_tables_fit(p, content_w)) { /* sized for another width */
     preview_reload_later(p);
   }
 }

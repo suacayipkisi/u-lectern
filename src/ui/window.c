@@ -21,8 +21,12 @@
 #define HOOK_NAME "ulaude-hook"
 #endif
 
-/* The only words ulaude itself ever sends to Claude; short, as every request carries them. */
-#define MATH_PROMPT "Math is rendered: write it as $...$ or $$...$$, not in code."
+/* The only words ulaude itself ever sends to Claude; short, as every request carries them. A conversation that goes
+ * on is told once: Claude Code keeps the system prompt it began with, and its older answers set an example. */
+#define MATH_PROMPT "Math is rendered: write it as LaTeX in $...$ or, on its own line, $$...$$, not as Unicode or code."
+#define MATH_PROMPT_RESUMED                                                                                            \
+  "From now on math is rendered: write all of it as LaTeX in $...$ or, on its own line, $$...$$, "                     \
+  "not as Unicode or code as before."
 
 typedef struct {
   App app;
@@ -98,7 +102,7 @@ static void run_claude(Window *w)
     else if (g_str_has_prefix(w->args[i], "--settings="))
       own = w->args[i] + strlen("--settings=");
   }
-  char *settings = hook ? events_settings_file(w->events, hook, own) : NULL;
+  char *settings = hook ? events_settings_file(w->events, hook, own, ask_math ? MATH_PROMPT_RESUMED : NULL) : NULL;
   if (settings) { /* first: an argument that takes a list would swallow it at the end */
     g_ptr_array_add(argv, g_strdup("--settings"));
     g_ptr_array_add(argv, settings);

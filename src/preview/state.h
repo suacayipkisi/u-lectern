@@ -111,6 +111,8 @@ struct Preview {
   GHashTable *anchors;  /* heading slug -> its offset */
   GHashTable *colors;   /* a code coloring ("fg|weight|style") -> its tag, made once per preview */
   GPtrArray *tables;    /* PreviewTable: the tables shown, sized to the view's width */
+  int math_natural;     /* the widest formula and its indent, as wide as it wants to be */
+  int math_content;     /* the text's width the formulas were fitted to */
   GPtrArray *pictures;  /* the images shown, sized to the view's width */
   GHashTable *rises;    /* a formula's depth below the baseline -> the tag that lowers it that far */
   GHashTable *spacers;  /* pixels a list marker's space widens by -> its tag (letter-spacing) */

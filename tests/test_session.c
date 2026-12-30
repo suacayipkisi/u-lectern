@@ -82,17 +82,24 @@ static JsonObject *parse(JsonParser *parser, const char *text)
 static void test_settings(void)
 {
   JsonParser *parser = json_parser_new();
-  char *text = events_settings("/opt/a b/ulaude-hook",
-                               "{\"model\":\"opus\",\"hooks\":{\"Stop\":[{\"hooks\":[{\"command\":\"mine\"}]}]}}");
+  char *text =
+      events_settings("/opt/a b/ulaude-hook",
+                      "{\"model\":\"opus\",\"hooks\":{\"Stop\":[{\"hooks\":[{\"command\":\"mine\"}]}]}}", "say \"it\"");
   JsonObject *settings = parse(parser, text), *hooks = json_object_get_object_member(settings, "hooks");
 
   g_assert_cmpstr(json_object_get_string_member(settings, "model"), ==, "opus");
   g_assert_cmpuint(json_array_get_length(json_object_get_array_member(hooks, "Stop")), ==, 2);
   g_assert_nonnull(strstr(text, "\"/opt/a b/ulaude-hook\""));
+  JsonArray *starts = json_object_get_array_member(hooks, "SessionStart");
+  g_assert_cmpuint(json_array_get_length(starts), ==, 2);
+  JsonObject *told = json_array_get_object_element(starts, 1);
+  g_assert_cmpstr(json_object_get_string_member(told, "matcher"), ==, "resume|fork");
+  g_assert_nonnull(strstr(text, "additionalContext"));
   g_free(text);
-  text = events_settings("/hook", NULL);
+  text = events_settings("/hook", NULL, NULL);
   hooks = json_object_get_object_member(parse(parser, text), "hooks");
   g_assert_true(json_object_has_member(hooks, "MessageDisplay"));
+  g_assert_cmpuint(json_array_get_length(json_object_get_array_member(hooks, "SessionStart")), ==, 1);
   g_free(text);
   g_object_unref(parser);
 }

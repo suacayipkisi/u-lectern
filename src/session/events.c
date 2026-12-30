@@ -224,22 +224,52 @@ static JsonArray *array_member(JsonObject *object, const char *name)
   return json_object_get_array_member(object, name);
 }
 
-char *events_settings(const char *hook, const char *user)
+/* An entry that runs hook, as it is (no shell), with argument (or NULL). */
+static JsonObject *hook_entry(const char *hook, const char *argument)
+{
+  JsonObject *run = json_object_new(), *entry = json_object_new();
+  JsonArray *runs = json_array_new(), *args = json_array_new();
+
+  if (argument)
+    json_array_add_string_element(args, argument);
+  json_object_set_string_member(run, "type", "command");
+  json_object_set_string_member(run, "command", hook);
+  json_object_set_array_member(run, "args", args);
+  json_object_set_int_member(run, "timeout", 5);
+  json_array_add_object_element(runs, run);
+  json_object_set_array_member(entry, "hooks", runs);
+  return entry;
+}
+
+/* What a SessionStart hook prints to add text to the conversation. */
+static char *context_answer(const char *text)
+{
+  JsonObject *answer = json_object_new(), *output = json_object_new();
+  JsonNode *root = json_node_new(JSON_NODE_OBJECT);
+
+  json_object_set_string_member(output, "hookEventName", "SessionStart");
+  json_object_set_string_member(output, "additionalContext", text);
+  json_object_set_object_member(answer, "hookSpecificOutput", output);
+  json_node_take_object(root, answer);
+  char *json = json_to_string(root, FALSE);
+  json_node_unref(root);
+  return json;
+}
+
+char *events_settings(const char *hook, const char *user, const char *tell_resumed)
 {
   JsonObject *settings = user_settings(user), *hooks = object_member(settings, "hooks");
   JsonNode *root = json_node_new(JSON_NODE_OBJECT);
   char *text;
 
-  for (gsize i = 0; i < G_N_ELEMENTS(names); i++) {
-    JsonObject *run = json_object_new(), *entry = json_object_new();
-    JsonArray *runs = json_array_new();
-    json_object_set_string_member(run, "type", "command");
-    json_object_set_string_member(run, "command", hook);
-    json_object_set_array_member(run, "args", json_array_new()); /* run as it is, by no shell */
-    json_object_set_int_member(run, "timeout", 5);
-    json_array_add_object_element(runs, run);
-    json_object_set_array_member(entry, "hooks", runs);
-    json_array_add_object_element(array_member(hooks, names[i]), entry);
+  for (gsize i = 0; i < G_N_ELEMENTS(names); i++)
+    json_array_add_object_element(array_member(hooks, names[i]), hook_entry(hook, NULL));
+  if (tell_resumed) {
+    char *answer = context_answer(tell_resumed);
+    JsonObject *entry = hook_entry(hook, answer);
+    json_object_set_string_member(entry, "matcher", "resume|fork");
+    json_array_add_object_element(array_member(hooks, "SessionStart"), entry);
+    g_free(answer);
   }
   json_node_take_object(root, settings);
   text = json_to_string(root, FALSE);
@@ -247,9 +277,9 @@ char *events_settings(const char *hook, const char *user)
   return text;
 }
 
-char *events_settings_file(Events *events, const char *hook, const char *user)
+char *events_settings_file(Events *events, const char *hook, const char *user, const char *tell_resumed)
 {
-  char *text = events_settings(hook, user);
+  char *text = events_settings(hook, user, tell_resumed);
 
   if (!events->settings)
     events->settings = g_build_filename(events->dir, "settings.json", NULL);

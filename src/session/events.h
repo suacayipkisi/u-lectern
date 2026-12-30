@@ -19,10 +19,11 @@ void events_free(Events *events);
 const char *events_path(Events *events);
 
 /* The settings that add the hooks to a session (claude --settings): hook is ulaude-hook's path; user, the
- * JSON or the file the user gave --settings themselves (or NULL), whose settings are kept. */
-char *events_settings(const char *hook, const char *user);
+ * JSON or the file the user gave --settings themselves (or NULL), whose settings are kept. tell_resumed: told to
+ * Claude once when an earlier conversation goes on (or NULL), as that keeps the system prompt it began with. */
+char *events_settings(const char *hook, const char *user, const char *tell_resumed);
 /* The same written to a file beside the socket; its path (g_free), NULL when it cannot be written. */
-char *events_settings_file(Events *events, const char *hook, const char *user);
+char *events_settings_file(Events *events, const char *hook, const char *user, const char *tell_resumed);
 
 /* A string field, or "" when it is missing or something else. */
 const char *event_string(JsonObject *event, const char *field);

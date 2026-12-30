@@ -1,6 +1,7 @@
 /*
  * ulaude-hook: Claude Code runs it for each event with the event's JSON on stdin. It passes that on to
- * ulaude's socket ($ULAUDE_SOCKET) and ends. It prints nothing and always succeeds: whatever goes wrong here,
+ * ulaude's socket ($ULAUDE_SOCKET) and ends. With an argument it prints that instead (an answer to Claude Code,
+ * made by events_settings). Otherwise it prints nothing. It always succeeds: whatever goes wrong here,
  * Claude Code goes on as if it were not there. No library but the C one, so it starts in about a millisecond
  * (Claude Code waits for it before each piece of an answer).
  */
@@ -50,7 +51,7 @@ static SOCKET connect_to(const char *path)
   return s;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
   static char piece[65536];
   SOCKET s;
@@ -61,7 +62,9 @@ int main(void)
   WSAStartup(MAKEWORD(2, 2), &data);
   _setmode(0, _O_BINARY);
 #endif
-  s = connect_to(getenv("ULAUDE_SOCKET"));
+  if (argc > 1)
+    puts(argv[1]);
+  s = argc > 1 ? INVALID_SOCKET : connect_to(getenv("ULAUDE_SOCKET"));
   while ((n = (int)read(0, piece, sizeof piece)) > 0) { /* to its end also without ulaude: no broken pipe */
     for (int sent = 0; s != INVALID_SOCKET && sent < n;) {
 #ifdef MSG_NOSIGNAL

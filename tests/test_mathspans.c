@@ -19,6 +19,7 @@ static void test_delimiters(void)
   check("$$\na\n- b\n$$", "$$a - b$$");
   check("x\\(y\\)z", "x\u2060$y$\u2060z");
   check("> $$\n> a\n> + b\n> $$", "> $$a + b$$");
+  check("\\[no link\\](x)", "\\[no link\\](x)");
   check("$a<b>c$", "$a\\lt b\\gt c$");
   check("| \\(|x|\\) |", "| $\\vert x\\vert $ |");
 }

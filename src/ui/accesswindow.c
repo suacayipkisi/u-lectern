@@ -90,8 +90,7 @@ static void update_texts(AccessWindow *w)
   for (guint i = 0; i < entries->len; i++) {
     const Access *entry = g_ptr_array_index(entries, i);
     important += entry->flags != 0;
-    if (entry->kind == ACCESS_TOOL || entry->kind == ACCESS_PROMPT)
-      sent += entry->size;
+    sent += entry->size; /* what was only seen running has none */
   }
   char *size = size_text(sent), *text;
   text = g_strdup_printf("%u important · %u routine · %s sent to Claude", important, entries->len - important,

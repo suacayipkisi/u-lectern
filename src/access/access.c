@@ -3,6 +3,7 @@
 
 #include "identity.h"
 
+#include <glib/gstdio.h>
 #include <string.h>
 
 struct AccessLog {
@@ -356,7 +357,13 @@ void access_log_event(AccessLog *log, const char *name, JsonObject *event)
   } else if (strcmp(name, "DirectoryAdded") == 0) {
     add_note(log, "Folder added", string_of(event, "directory"), FLAG_OUTSIDE, event);
   } else if (strcmp(name, "InstructionsLoaded") == 0) {
-    add_note(log, "Instructions", string_of(event, "file_path"), 0, event);
+    Access *entry = add_entry(log, ACCESS_NOTE, "Instructions", string_of(event, "file_path"), event);
+    GStatBuf st;
+    if (g_stat(entry->detail, &st) == 0) /* all of it goes to Claude */
+      entry->size = (gsize)st.st_size;
+    log->sent += entry->size;
+    entry->done = TRUE;
+    changed(log, entry);
   }
 }
 

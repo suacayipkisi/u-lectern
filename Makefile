@@ -63,7 +63,7 @@ build/compile_commands.json: Makefile $(APP_SRC) | build
 	       '$(CC) $(subst ",\",$(CFLAGS) $(APP_CFLAGS)) -c '"$$f"; sep=,; done; echo ']' ) > $@
 
 # Tests name the sources they need in a "// sources:" line.
-build/test-%: tests/test_%.c $(APP_SRC) $(APP_HDR) | build
+build/test-%: tests/test_%.c build/ulaude-hook$(EXE) $(APP_SRC) $(APP_HDR) | build
 	$(CC) $(CFLAGS) $(APP_CFLAGS) $(TEST_CFLAGS) -o $@ $< $$(sed -n 's,^// sources: ,,p' $<) $(shell pkg-config --libs $(PKGS)) -lm
 
 test: $(TESTS)

@@ -199,7 +199,10 @@ char *preview_mathspans(const char *text)
     } else if (*at == '\\' && (at[1] == '(' || at[1] == '[')) {
       gboolean display = at[1] == '[';
       const char *close = find_close(at + 2, display ? "\\]" : "\\)");
-      if (close) {
+      if (close && display && close[2] == '(') { /* \[text\](address): a link written not to be one */
+        g_string_append_len(out, at, close + 2 - at);
+        at = close + 2;
+      } else if (close) {
         (display ? append_display : append_inline)(out, at + 2, close, close + 2, line);
         at = close + 2;
       } else { /* still being written: as it is, not as an escaped bracket */

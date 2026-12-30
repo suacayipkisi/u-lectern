@@ -6,8 +6,10 @@
 #include "ui/style.h"
 
 #include <glib/gstdio.h>
+#include <string.h>
 
 #define GROUP "settings"
+#define RECENT_KEPT 12
 
 typedef struct {
   App *app;
@@ -66,6 +68,47 @@ void settings_save(App *app)
   g_free(dir);
   g_free(path);
   g_key_file_free(file);
+}
+
+char **settings_recent(void)
+{
+  GKeyFile *file = g_key_file_new();
+  char *path = settings_path("settings.ini");
+
+  g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, NULL);
+  char **recent = g_key_file_get_string_list(file, GROUP, "recent", NULL, NULL);
+  g_free(path);
+  g_key_file_free(file);
+  return recent ? recent : g_new0(char *, 1);
+}
+
+void settings_add_recent(const char *folder)
+{
+  GKeyFile *file = g_key_file_new();
+  char *path = settings_path("settings.ini"), *dir = g_path_get_dirname(path), **old = settings_recent();
+  const char *now[RECENT_KEPT] = { folder };
+  gsize n = 1;
+
+  for (int i = 0; old[i] && n < RECENT_KEPT; i++)
+    if (strcmp(old[i], folder) != 0)
+      now[n++] = old[i];
+  g_key_file_load_from_file(file, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+  g_key_file_set_string_list(file, GROUP, "recent", now, n);
+  g_mkdir_with_parents(dir, 0700);
+  g_key_file_save_to_file(file, path, NULL);
+  g_strfreev(old);
+  g_free(dir);
+  g_free(path);
+  g_key_file_free(file);
+}
+
+char *settings_short_path(const char *path)
+{
+  const char *home = g_get_home_dir();
+  gsize size = strlen(home);
+
+  return g_str_has_prefix(path, home) && (path[size] == '/' || !path[size]) ? g_strconcat("~", path + size, NULL)
+                                                                            : g_strdup(path);
 }
 
 static void apply(Popover *popover)

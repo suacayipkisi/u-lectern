@@ -8,6 +8,7 @@
 #include "session/conversation.h"
 #include "session/events.h"
 #include "ui/accesswindow.h"
+#include "ui/conversations.h"
 #include "ui/settings.h"
 #include "ui/style.h"
 #include "ui/terminal.h"
@@ -35,7 +36,7 @@ typedef struct {
   Store *store;
   Watch *watch;
   AccessWindow *access;
-  GtkWidget *terminal_widget, *answers, *panes, *mark, *bar, *bar_text, *hint;
+  GtkWidget *terminal_widget, *answers, *panes, *mark, *bar, *bar_text, *hint, *history;
   guint hint_id;
 } Window;
 
@@ -210,6 +211,33 @@ static void on_settings(App *app G_GNUC_UNUSED, gpointer data)
   terminal_restyle(w->terminal);
 }
 
+static void on_history(GtkMenuButton *button, gpointer data)
+{
+  Window *w = data;
+  GtkWidget *popover = GTK_WIDGET(gtk_menu_button_get_popover(button));
+
+  conversations_refresh(gtk_popover_get_child(GTK_POPOVER(popover)), access_log_session(w->log));
+}
+
+/* A past conversation goes on in a window of its own; one where nothing was said yet makes room for it. */
+static void on_past(const char *folder, const char *id, gpointer data)
+{
+  Window *w = data;
+  char *self = g_file_read_link("/proc/self/exe", NULL);
+  char *argv[] = { self, (char *)folder, (char *)"--resume", (char *)id, NULL };
+  GError *error = NULL;
+
+  gtk_menu_button_popdown(GTK_MENU_BUTTON(w->history));
+  if (self && g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, &error)) {
+    if (preview_count(w->preview) == 0)
+      gtk_window_close(w->app.window);
+  } else {
+    show_bar(w, error ? error->message : "The conversation could not be opened.");
+  }
+  g_clear_error(&error);
+  g_free(self);
+}
+
 static void on_toggle_answers(GtkToggleButton *button, Window *w)
 {
   gtk_widget_set_visible(gtk_widget_get_parent(w->answers), gtk_toggle_button_get_active(button));
@@ -249,6 +277,8 @@ static gboolean on_key(GtkEventControllerKey *keys G_GNUC_UNUSED, guint key, gui
     case GDK_KEY_0: zoom(w, 0); return TRUE;
     case GDK_KEY_A:
     case GDK_KEY_a: on_access_button(NULL, w); return TRUE;
+    case GDK_KEY_H:
+    case GDK_KEY_h: gtk_menu_button_popup(GTK_MENU_BUTTON(w->history)); return TRUE;
     case GDK_KEY_B:
     case GDK_KEY_b:
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle)));
@@ -297,10 +327,7 @@ static GtkWidget *make_header(Window *w)
 {
   GtkWidget *header = gtk_header_bar_new(), *title = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   char *name = g_path_get_basename(w->folder), *parent = g_path_get_dirname(w->folder);
-  gsize home = strlen(g_get_home_dir());
-  char *where = g_str_has_prefix(parent, g_get_home_dir()) && (parent[home] == '/' || !parent[home])
-                    ? g_strconcat("~", parent + home, NULL)
-                    : g_strdup(parent);
+  char *where = settings_short_path(parent);
   GtkWidget *project = gtk_label_new(name), *place = gtk_label_new(where);
 
   gtk_widget_add_css_class(project, "project");
@@ -336,8 +363,18 @@ static GtkWidget *make_header(Window *w)
   gtk_overlay_add_overlay(GTK_OVERLAY(over), w->mark);
   g_signal_connect(access, "clicked", G_CALLBACK(on_access_button), w);
 
+  w->history = gtk_menu_button_new();
+  GtkWidget *popover = gtk_popover_new(), *past = conversations_new(w->folder, on_past, w);
+  gtk_widget_set_size_request(past, 460, 420);
+  gtk_popover_set_child(GTK_POPOVER(popover), past);
+  gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(w->history), "ulaude-history-symbolic");
+  gtk_widget_set_tooltip_text(w->history, "Past conversations (Ctrl+Shift+H)");
+  gtk_menu_button_set_popover(GTK_MENU_BUTTON(w->history), popover);
+  gtk_menu_button_set_create_popup_func(GTK_MENU_BUTTON(w->history), on_history, w, NULL);
+
   gtk_header_bar_pack_end(GTK_HEADER_BAR(header), settings);
   gtk_header_bar_pack_end(GTK_HEADER_BAR(header), over);
+  gtk_header_bar_pack_end(GTK_HEADER_BAR(header), w->history);
   gtk_header_bar_pack_end(GTK_HEADER_BAR(header), answers);
   g_signal_connect(w->app.window, "notify::maximized", G_CALLBACK(on_window_state), header);
   g_signal_connect_after(w->app.window, "map", G_CALLBACK(on_window_map), header);
@@ -392,6 +429,7 @@ void window_new(GtkApplication *application, const char *folder, char **args)
 
   w->folder = g_strdup(folder);
   w->args = g_strdupv(args);
+  settings_add_recent(folder);
   settings_load(&w->app);
   style_init(&w->app);
   w->app.window = GTK_WINDOW(gtk_application_window_new(application));

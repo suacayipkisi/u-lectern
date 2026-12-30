@@ -1,5 +1,6 @@
 #include "session/events.h"
 #include "session/history.h"
+#include "session/library.h"
 
 #include <glib/gstdio.h>
 #include <string.h>
@@ -135,6 +136,66 @@ static void test_hook(void)
   g_string_free(got, TRUE);
 }
 
+static void write_conversation(const char *id, const char *text)
+{
+  char *folder = g_build_filename(dir, "projects", "-p", NULL), *name = g_strconcat(id, ".jsonl", NULL);
+  char *path = g_build_filename(folder, name, NULL);
+
+  g_mkdir_with_parents(folder, 0700);
+  g_assert_true(g_file_set_contents(path, text, -1, NULL));
+  g_free(path);
+  g_free(name);
+  g_free(folder);
+}
+
+#define USER(text) "{\"type\":\"user\",\"cwd\":\"/p\",\"entrypoint\":\"cli\",\"message\":{\"content\":\"" text "\"}}\n"
+
+static const char *title_of(const GPtrArray *all, const char *id)
+{
+  for (guint i = 0; i < all->len; i++)
+    if (strcmp(((PastConversation *)all->pdata[i])->id, id) == 0)
+      return ((PastConversation *)all->pdata[i])->title;
+  return NULL;
+}
+
+static void test_library(void)
+{
+  static const char *const ids[] = { "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002",
+                                     "00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004" };
+  char *filler = g_strnfill(600 * 1024, 'x');
+  char *big = g_strconcat(USER("Ask"), "{\"x\":\"", filler, "\"}\n{\"type\":\"ai-title\",\"aiTitle\":\"Old\"}\n",
+                          "{\"type\":\"ai-title\",\"aiTitle\":\"New\"}\n", NULL);
+
+  g_setenv("CLAUDE_CONFIG_DIR", dir, TRUE);
+  write_conversation(ids[0], USER("<command-name>/x") USER("First line\\nsecond"));
+  write_conversation(ids[1], big);
+  write_conversation(ids[2],
+                     "{\"type\":\"user\",\"cwd\":\"/p\",\"entrypoint\":\"sdk-cli\",\"message\":{\"content\":\"a\"}}\n");
+  write_conversation(ids[3], USER("Ask") "{\"customTitle\":\"Mine\"}\n{\"aiTitle\":\"Its\"}\n");
+  write_conversation("--help", USER("Not an id"));
+  GPtrArray *all = library_read();
+  g_assert_cmpuint(all->len, ==, 3);
+  g_assert_cmpstr(title_of(all, ids[0]), ==, "First line");
+  g_assert_cmpstr(title_of(all, ids[1]), ==, "New");
+  g_assert_cmpstr(title_of(all, ids[3]), ==, "Mine");
+  g_assert_cmpstr(((PastConversation *)all->pdata[0])->folder, ==, "/p");
+  g_ptr_array_unref(all);
+  for (gsize i = 0; i <= G_N_ELEMENTS(ids); i++) {
+    char *name = g_strconcat(i < G_N_ELEMENTS(ids) ? ids[i] : "--help", ".jsonl", NULL);
+    char *path = g_build_filename(dir, "projects", "-p", name, NULL);
+    g_unlink(path);
+    g_free(path);
+    g_free(name);
+  }
+  char *project = g_build_filename(dir, "projects", "-p", NULL), *projects = g_build_filename(dir, "projects", NULL);
+  g_rmdir(project);
+  g_rmdir(projects);
+  g_free(projects);
+  g_free(project);
+  g_free(big);
+  g_free(filler);
+}
+
 int main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
@@ -142,6 +203,7 @@ int main(int argc, char **argv)
   g_test_add_func("/session/history", test_history);
   g_test_add_func("/session/big-history", test_big_history);
   g_test_add_func("/session/settings", test_settings);
+  g_test_add_func("/session/library", test_library);
   g_test_add_func("/session/hook", test_hook);
   int status = g_test_run();
   g_rmdir(dir);

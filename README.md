@@ -15,6 +15,11 @@ Linux (Fedora names):
     ctest --test-dir build
     sudo cmake --install build
 
+As a package (Fedora):
+
+    cmake -B build-rpm -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-rpm
+    (cd build-rpm && cpack) && sudo dnf install ./build-rpm/ulaude-*.rpm
+
 Windows, in MSYS2's UCRT64 shell (preview: built and tried in Wine only):
 
     pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,gtk4,gtksourceview5,json-glib,md4c,libvterm,openssl}
@@ -24,12 +29,13 @@ It needs GCC 14 or newer and a recent Claude Code (tried with 2.1.358).
 
 ## Use
 
-    ulaude                          # in this folder
+    ulaude                          # in this folder; from the applications menu it asks for one
     ulaude ~/project --resume       # what follows the folder goes to claude
 
 | Key | |
 |---|---|
 | Ctrl+Shift+A | what Claude did |
+| Ctrl+Shift+H | past conversations, of this folder or all |
 | Ctrl+Shift+B | show or hide the answers |
 | Ctrl+Shift++ / - / 0 | text size of the side with the focus |
 | Ctrl+Shift+C / V | copy, paste |

@@ -4,10 +4,17 @@
  */
 #include "access/export.h"
 #include "identity.h"
+#include "ui/start.h"
 #include "ui/window.h"
 
 #include <locale.h>
 #include <string.h>
+#ifdef G_OS_WIN32
+#include <io.h>
+#define isatty _isatty
+#else
+#include <unistd.h>
+#endif
 
 #ifdef __linux__
 #include <glib-unix.h>
@@ -49,6 +56,8 @@ static void on_activate(GtkApplication *application, Options *options)
 #endif
   if (options->view)
     window_new_viewer(application, options->view);
+  else if (!options->folder)
+    start_window_new(application);
   else
     window_new(application, options->folder, options->args);
 }
@@ -92,7 +101,7 @@ int main(int argc, char **argv)
     options.folder = g_canonicalize_filename(argv[1], NULL);
     first = 2;
   }
-  if (!options.folder)
+  if (!options.folder && (argc > 1 || isatty(0))) /* else from the applications menu: asks */
     options.folder = g_get_current_dir();
   options.args = first < argc ? argv + first : (char **)none;
 

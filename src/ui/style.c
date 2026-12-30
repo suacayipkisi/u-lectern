@@ -75,6 +75,20 @@ static const char *const css =
     ".ulaude-settings .name { color: var(--ul-fg); }"
     ".ulaude-settings .note { color: var(--ul-fg-dim); font-size: smaller; }"
 
+    ".ulaude-start list { background: none; padding: 8px; }"
+    ".ulaude-start row { padding: 6px 10px; border-radius: 4px; }"
+    ".ulaude-start row:hover { background: var(--ul-hover); }"
+    ".ulaude-start .name { color: var(--ul-fg-strong); }"
+    ".ulaude-start .where { color: var(--ul-fg-dim); font-size: smaller; }"
+    ".ulaude-start .pages { padding: 10px 12px 2px; }"
+    ".ulaude-start .ulaude-conversations { padding: 8px 12px 0; }"
+    ".ulaude-conversations listview { background: none; }"
+    ".ulaude-conversations row { padding: 5px 10px; border-radius: 4px; }"
+    ".ulaude-conversations row:hover { background: var(--ul-hover); }"
+    ".ulaude-conversations .name { color: var(--ul-fg-strong); }"
+    ".ulaude-conversations .where { color: var(--ul-fg-dim); font-size: smaller; }"
+    ".ulaude-start .open { margin: 10px 12px; }"
+
     ".ulaude-access .summary { font-size: larger; font-weight: bold; color: var(--ul-fg-bright); }"
     ".ulaude-access .note { color: var(--ul-fg-dim); font-size: smaller; }"
     ".ulaude-access columnview, .ulaude-access columnview > listview { background: var(--ul-panel); }"
@@ -116,6 +130,11 @@ static void add_font(void)
 
 void style_init(App *app)
 {
+  static gboolean done;
+
+  if (done) /* the start window did it */
+    return;
+  done = TRUE;
   gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(gdk_display_get_default()),
                                    ULAUDE_RESOURCES "/icons");
   add_font();

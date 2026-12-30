@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ulaude
+Comment=Claude Code with its formulas set and its access listed
+Exec=ulaude %f
+Icon=io.github.suacayipkisi.ulaude
+Terminal=false
+Categories=Development;GTK;
+MimeType=inode/directory;
+Keywords=claude;terminal;markdown;latex;
+StartupWMClass=io.github.suacayipkisi.ulaude

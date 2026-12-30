@@ -1,0 +1,26 @@
+/*
+ * What Claude Code reports through its hooks: a Unix socket of this window's own, which ulaude-hook writes
+ * each event's JSON to, one per connection. GLib, GIO and json-glib only.
+ */
+#pragma once
+
+#include <json-glib/json-glib.h>
+
+typedef struct Events Events;
+
+/* An event: its name ("MessageDisplay") and fields. */
+typedef void (*EventFunc)(const char *name, JsonObject *event, gpointer data);
+
+/* Starts listening; NULL and error when it cannot. */
+Events *events_new(EventFunc func, gpointer data, GError **error);
+void events_free(Events *events);
+
+/* The socket's path, for $ULAUDE_SOCKET. */
+const char *events_path(Events *events);
+
+/* The settings that add the hooks to a session (claude --settings): hook is ulaude-hook's path; user, the
+ * JSON or the file the user gave --settings themselves (or NULL), whose settings are kept. */
+char *events_settings(const char *hook, const char *user);
+
+/* A string field, or "" when it is missing or something else. */
+const char *event_string(JsonObject *event, const char *field);
